@@ -70,7 +70,7 @@ impl Access {
       401 => Some(Self::Unauthenticated),
       403 => Some(Self::Forbidden),
       404 => Some(Self::NotFound),
-      s if (200..300).contains(&s) => None, // 본문을 봐야 결정된다
+      s if (200..300).contains(&s) => None, // decided by reading the body
       s => Some(Self::Other(s)),
     }
   }
@@ -441,7 +441,8 @@ impl StreamProbe {
   ///
   /// Can be called more than once to listen again over a later window; events accumulate.
   pub async fn collect(mut self, window: StreamWindow) -> Self {
-    // 거절된 구독에 대고 collect 하면 무엇을 단언하든 0건이 나온다. 조용히 통과시키지 않는다.
+    // Collecting on a refused subscription yields zero items whatever is asserted, so it is not let
+    // pass quietly.
     let mut resp = self.resp.take().unwrap_or_else(|| {
       panic!(
         "[{}] {} — collect() on a subscription that was refused with HTTP {}; assert_refused() is \
@@ -461,7 +462,7 @@ impl StreamProbe {
       };
 
       match tokio::time::timeout(left, resp.chunk()).await {
-        // 창이 닫혔다. 스트림 테스트의 정상 종료 조건이다.
+        // The window closed: the normal end condition of a stream test.
         Err(_) => break,
         Ok(Ok(None)) => {
           self.closed = true;
@@ -543,7 +544,7 @@ fn parse_sse_block(block: &str) -> Option<StreamEvent> {
   let mut data = String::new();
 
   for line in block.lines() {
-    // 빈 줄과 `:` 로 시작하는 주석(keep-alive)은 이벤트가 아니다.
+    // Blank lines and comments starting with `:` (keep-alive) are not events.
     if line.is_empty() || line.starts_with(':') {
       continue;
     }

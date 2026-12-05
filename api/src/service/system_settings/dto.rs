@@ -7,7 +7,7 @@ use sea_orm::prelude::*;
 use serde::{Deserialize, Serialize};
 use serde_json::Value as JsonValue;
 
-/// 시스템 설정 단건 응답 — camelCase 계약(소비 서비스 공용).
+/// A single system setting response: the camelCase contract (shared by consuming services).
 #[derive(Clone, Debug, Serialize, FromQueryResult)]
 #[serde(rename_all = "camelCase")]
 pub struct SystemSettingItem {
@@ -19,7 +19,7 @@ pub struct SystemSettingItem {
   pub min:         Option<JsonValue>,
   pub max:         Option<JsonValue>,
   pub is_editable: bool,
-  /// 클라이언트가 설정 화면을 묶는 갈래 — auth·execution·retention·storage·general.
+  /// The group a client uses to arrange the settings screen: auth, execution, retention, storage, general.
   pub category:    String,
   pub updated_at:  DateTimeUtc,
   pub updated_by:  Option<i32>,
@@ -36,7 +36,7 @@ pub struct UpdateSystemSettingRequest {
   pub value: JsonValue,
 }
 
-/// 갱신 성공 — 본문 없는 200.
+/// Update succeeded: a 200 with no body.
 pub struct UpdateSystemSettingResult;
 
 impl IntoResponse for UpdateSystemSettingResult {

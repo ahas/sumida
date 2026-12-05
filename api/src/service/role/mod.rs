@@ -24,7 +24,7 @@ use crate::service::grants::{from_service_grants, to_service_grants};
 use crate::util::filter::ConditionQuery;
 use crate::util::pagination::Pagination;
 
-/// 이 서비스가 판정하는 정의(`schema.sz`의 `namespace role service = role`).
+/// The definition this service decides on (`namespace role service = role` in `schema.sz`).
 const RESOURCE: &str = "role";
 
 pub struct RoleService<S: SumidaState> {
@@ -37,22 +37,22 @@ impl<S: SumidaState> RoleService<S> {
     Self { state, session }
   }
 
-  /// 호출자의 인가 주체 집합. 보안 API 키는 키 자신이 곧 정체성이라 소유자의
-  /// user/role/organization 으로 펼쳐지지 않는다.
+  /// The caller's set of authorization subjects. A secure API key is its own identity, so it does not
+  /// expand into its owner's user/role/organization.
   fn subject(&self) -> SubjectSet {
     SubjectSet::of(&self.session)
   }
 
-  /// 역할이 부여를 **받는** 쪽으로 등장할 때의 주체 키.
+  /// The subject key when a role appears on the side that **receives** a grant.
   ///
-  /// 역할에 부여한다는 것은 "이 역할의 모든 구성원에게" 라는 뜻이므로 userset 이다.
-  /// `role:<id>` 라는 단말 주체로 적으면 아무에게도 닿지 않는다.
+  /// Granting to a role means "to every member of this role", so it is a userset.
+  /// Written as the terminal subject `role:<id>`, it would reach nobody.
   fn holder(id: i32) -> SubjectKey {
     SubjectKey::userset("role", &id.to_string(), "member")
   }
 
-  /// 역할은 전역 설정이다 — 만든 사람도 조직도 없으므로 `role#view` 는 명시적 `admin` 부여나
-  /// `service:role->operate_read` 로만 열린다.
+  /// A role is a global setting: it has no creator and no organization, so `role#view` opens only
+  /// through an explicit `admin` grant or `service:role->operate_read`.
   fn select(&self, query: Select<Roles>) -> Result<Select<Roles>, SumidaError> {
     Ok(Authz::filter(RESOURCE, "view", &self.subject(), query)?)
   }
@@ -87,7 +87,7 @@ impl<S: SumidaState> RoleService<S> {
       return Ok(None);
     };
 
-    // 이 역할이 보유한 라우트 게이트. 폼이 읽고 되돌려 보내는 모양 그대로다.
+    // The route gates this role holds, in the very shape the form reads and sends back.
     let held = SubjectSet::from_parts(vec![Self::holder(id).key()], Vec::new());
     role.access_policies = from_service_grants(Authz::service_grants(&held, &txn).await?);
     let role = Some(role);
@@ -101,9 +101,9 @@ impl<S: SumidaState> RoleService<S> {
     data: CreateRole,
   ) -> Result<InsertResult<entity::roles::ActiveModel>, SumidaError> {
     let txn = self.state.db().begin().await?;
-    // 권한 검사는 `replace_service_grants` 안에서 네임스페이스마다
-    // `service:<namespace>#grant` 로 이뤄진다. 와일드카드만 거절하는 검사로는 부족하다 —
-    // 자기가 갖지도 않은 구체적 권한을 역할에 달아 주는 것이 그대로 통과한다.
+    // The permission check happens inside `replace_service_grants`, per namespace, as
+    // `service:<namespace>#grant`. A check that refuses only wildcards is not enough: hanging a
+    // concrete permission the caller does not hold onto a role would pass straight through.
     let grants = to_service_grants(&data.access_policies)?;
     let model = data.into_active_model();
     // An id is the server's to choose unless a platform administrator names it: grants on a removed
@@ -141,8 +141,8 @@ impl<S: SumidaState> RoleService<S> {
     let txn = self.state.db().begin().await?;
     Authz::try_check(RESOURCE, id, "remove", &self.subject(), &txn).await?;
 
-    // 역할이 사라지면 그 역할 앞으로 남은 부여도 전부 사라진다. 객체마다 `#grant` 를 다시
-    // 묻지 않는 것은 의도된 것이다 — 그러면 최상위 관리자 말고는 역할을 지울 수 없다.
+    // When a role goes, every grant left on it goes too. Not asking `#grant` again per object is
+    // intended: otherwise nobody but the top administrator could delete a role.
     Authz::revoke_all_of(&Self::holder(id), &txn).await?;
     // And every grant on it, for the same reason: a role opened later under the same id would
     // otherwise come with them.

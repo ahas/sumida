@@ -36,7 +36,7 @@ use crate::util::filter::ConditionQuery;
 use crate::util::pagination::{List, Pagination};
 use crate::util::user::hash_password;
 
-/// 이 서비스가 판정하는 정의(`schema.sz`의 `namespace board_post service = board_post`).
+/// The definition this service decides on (`namespace board_post service = board_post` in `schema.sz`).
 const RESOURCE: &str = "board_post";
 
 /// What a kind's list projects for the reply subtree it carries under each item.
@@ -77,15 +77,15 @@ impl<S: SumidaState> BoardPostService<S> {
     Self { state, session }
   }
 
-  /// 호출자의 인가 주체 집합. 보안 API 키는 키 자신이 곧 정체성이라 소유자의
-  /// user/role/organization 으로 펼쳐지지 않는다.
+  /// The caller's set of authorization subjects. A secure API key is its own identity, so it does not
+  /// expand into its owner's user/role/organization.
   fn subject(&self) -> SubjectSet {
     SubjectSet::of(&self.session)
   }
 
-  /// 호출자가 플랫폼 관리자인가. 세션의 `is_admin` 이 아니라 규칙(`platform:root#superuser`)에
-  /// 묻는다 — 보안 API 키로 들어온 요청은 세션에 소유자의 `is_admin` 이 실려 있지만 소유자의
-  /// 권한은 갖지 않는다.
+  /// Whether the caller is a platform administrator. It asks the rules (`platform:root#superuser`),
+  /// not the session's `is_admin`: a request made with a secure API key carries its owner's `is_admin`
+  /// in the session but does not hold the owner's permissions.
   async fn is_superuser<C: ConnectionTrait>(&self, db: &C) -> Result<bool, SumidaError> {
     Ok(Authz::is_superuser(&self.subject(), db).await?)
   }
@@ -131,20 +131,20 @@ impl<S: SumidaState> BoardPostService<S> {
       .filter(BoardsColumn::DeletedAt.is_null())
   }
 
-  /// 행 스코프는 `board_post#view` 술어 하나 — 작성자 본인(`author`,
-  /// `board_posts.user_id` 에서 파생), 게시판의 열람 권한(`board->view`, 그 안에 그룹과의
-  /// 교집합이 들어 있다), 그리고 차단(`blocked`)의 빼기가 전부 그 안에 있다.
+  /// The row scope is the one `board_post#view` predicate: the author (`author`, derived from
+  /// `board_posts.user_id`), the board's view permission (`board->view`, which holds the intersection
+  /// with the group), and the subtraction of blocks (`blocked`) all stand inside it.
   ///
-  /// 그룹과 게시판의 교집합은 규칙 안에 있다(`board#edit` 의
-  /// `group->edit & editor_or_own_here`). 호출자 쪽에서 조립하지 않으므로 다음 호출자가 빼먹을
-  /// 자리가 없다.
+  /// The intersection of group and board lives in the rules (`board#edit`'s
+  /// `group->edit & editor_or_own_here`). Nothing is assembled on the caller's side, so there is no
+  /// place for the next caller to leave a term out.
   fn select(&self, query: Select<BoardPosts>) -> Result<Select<BoardPosts>, SumidaError> {
     Ok(Authz::filter(RESOURCE, "view", &self.subject(), Self::default_query_with(query))?)
   }
 
-  /// 정렬 키는 `BoardPostFilter` 가 선언한 필드 목록에서 풀린다 — 손으로 적은 match 가 아니라
-  /// `/board-posts/filters` 가 내보내는 그 목록이라, 클라이언트에 알려 준 것과 서버가 실제로
-  /// 정렬하는 것이 어긋날 수 없다. 선언에 없는 키는 기본 정렬로 떨어진다.
+  /// The sort key resolves from the field list `BoardPostFilter` declares: not a hand-written match but
+  /// the very list `/board-posts/filters` publishes, so what the client was told and what the server
+  /// really sorts by cannot differ. A key not in the declaration falls back to the default sort.
   fn apply_pagination(&self, query: Select<BoardPosts>, pagination: Pagination) -> Select<BoardPosts> {
     pagination.paginate(pagination.order_by_schema::<BoardPostFilter, _>(query))
   }
@@ -493,9 +493,9 @@ impl<S: SumidaState> BoardPostService<S> {
       return Err(SumidaError::NoData("Board".into(), data.board_id.to_string()));
     };
 
-    // `board#create = edit`, 그리고 `board#edit` 안에 `group->edit & editor_or_own_here` 라는
-    // 그룹과의 교집합이 이미 들어 있다. 그룹이 없는 게시판(`boards.group_id IS NULL`)에서는 그
-    // 갈래가 죽고 게시판 자체의 권한만 남는다.
+    // `board#create = edit`, and `board#edit` already holds the intersection with the group,
+    // `group->edit & editor_or_own_here`. On a board without a group (`boards.group_id IS NULL`) that
+    // branch dies and only the board's own permission remains.
     Authz::try_check("board", board.id, "create", &self.subject(), &txn).await?;
 
     // A reply or a comment hangs under a post of the board the caller was just allowed to write in.
@@ -538,8 +538,8 @@ impl<S: SumidaState> BoardPostService<S> {
     )
     .await?;
 
-    // 작성자 소유권을 정책 행으로 따로 심지 않는다. `board_post#author` 는 바로 위에서 `Set` 한
-    // `board_posts.user_id` 에서 파생되므로, 저장된 행과 어긋날 수 있는 두 번째 사본이 아예 없다.
+    // The author's ownership is not planted as a separate policy row. `board_post#author` derives from
+    // the `board_posts.user_id` `Set` just above, so no second copy exists to drift from the stored row.
     txn.commit().await?;
 
     Ok(result)
@@ -613,7 +613,7 @@ impl<S: SumidaState> BoardPostService<S> {
 
   /// Permission check for editing/deleting a post.
   ///
-  /// 판정 전체가 `board_post#edit` 한 술어 안에 있다:
+  /// The whole decision lies inside the one `board_post#edit` predicate:
   ///
   /// ```text
   /// allowed = (group_allow && board_allow) || author
@@ -621,9 +621,9 @@ impl<S: SumidaState> BoardPostService<S> {
   /// result  = allowed && !denied
   /// ```
   ///
-  /// `board->edit` 이 그룹과의 교집합을 이미 품고 있고, 차단은 합집합 **바깥**에서 빠지므로
-  /// 작성자 소유권으로 우회할 수 없다. 이 산술을 호출자 쪽에서 조립하면 다음 호출자가 한 항을
-  /// 빼먹을 수 있다.
+  /// `board->edit` already holds the intersection with the group, and blocks are subtracted
+  /// **outside** the union, so the author's ownership cannot get around them. Assembling this
+  /// arithmetic on the caller's side would let the next caller leave a term out.
   async fn authorize_post_mutation<C: sea_orm::ConnectionTrait>(
     &self,
     action: &str,
@@ -712,8 +712,8 @@ impl<S: SumidaState> BoardPostService<S> {
   pub async fn delete(&self, id: i32) -> Result<(), SumidaError> {
     let txn = self.state.db().begin().await?;
 
-    // 존재 확인은 그대로 하고, 게시판 행은 더 이상 읽지 않는다. 그룹/게시판 갈래는 규칙이
-    // `board_post#remove` 안에서 스스로 따라간다.
+    // The existence check stays; the board row is no longer read. The rules follow the group and board
+    // branches themselves inside `board_post#remove`.
     BoardPosts::find_by_id(id)
       .filter(BoardPostsColumn::DeletedAt.is_null())
       .one(&txn)

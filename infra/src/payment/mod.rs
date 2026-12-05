@@ -2,7 +2,7 @@
 //!
 //! The membership domain never talks to a PG directly — it goes through the
 //! [`PaymentProvider`] trait, which returns normalized, PG-agnostic results.
-//! PortOne (포트원, 구 아임포트) is the first-class implementation; additional
+//! PortOne (formerly Iamport) is the first-class implementation; additional
 //! PGs (Toss, Kakao, Stripe, …) only need to implement the same trait.
 
 pub mod mock;
@@ -176,7 +176,7 @@ pub trait PaymentProvider: Send + Sync {
     reason: &str,
   ) -> Result<RefundResult, PaymentError>;
 
-  /// Charge a previously issued billing key for a recurring payment (정기결제).
+  /// Charge a previously issued billing key for a recurring payment.
   /// `order_code` becomes the merchant order id. Returns the normalized result;
   /// callers must check [`PaymentVerification::status`] (a non-paid status is a
   /// decline, not an error). Providers without billing-key support return

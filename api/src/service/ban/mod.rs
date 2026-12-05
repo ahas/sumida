@@ -33,7 +33,7 @@ use crate::authz::subject::SubjectSet;
 use crate::util::filter::ConditionQuery;
 use crate::util::pagination::Pagination;
 
-/// 이 서비스가 판정하는 정의(`schema.sz`의 `namespace ban service = ban`).
+/// The definition this service decides on (`namespace ban service = ban` in `schema.sz`).
 const RESOURCE: &str = "ban";
 
 pub struct BanService<S: SumidaState> {
@@ -46,8 +46,8 @@ impl<S: SumidaState> BanService<S> {
     Self { state, session }
   }
 
-  /// 호출자의 인가 주체 집합. 보안 API 키는 키 자신이 곧 정체성이라 소유자의
-  /// user/role/organization 으로 펼쳐지지 않는다.
+  /// The caller's set of authorization subjects. A secure API key is its own identity, so it does not
+  /// expand into its owner's user/role/organization.
   fn subject(&self) -> SubjectSet {
     SubjectSet::of(&self.session)
   }
@@ -63,14 +63,14 @@ impl<S: SumidaState> BanService<S> {
       .join_as(JoinType::LeftJoin, BansRelation::CreatedUser.def(), created_by_alias.clone())
   }
 
-  /// 행 스코프는 `ban#view` 술어 하나로 붙는다 — 대상 사용자를 볼 수 있는 사람과 처분을 남긴
-  /// 본인이 규칙 한 줄에 함께 들어 있다.
+  /// The row scope attaches as the one `ban#view` predicate: whoever can see the target user and the
+  /// one who issued the ban stand together in a single line of the rules.
   fn select(&self, query: Select<Bans>) -> Result<Select<Bans>, SumidaError> {
     Ok(Authz::filter(RESOURCE, "view", &self.subject(), Self::default_query_with(query))?)
   }
 
-  /// 유효한 처분의 조건 — 해제되지 않았고, 만료되지도 않았다. `is_banned` 플래그와 해제가 같은
-  /// 조건을 읽으므로 `lifted_at` 이 찍힌 행은 곧바로 플래그에서 빠진다.
+  /// The condition of an active ban: not lifted and not expired. The `is_banned` flag and lifting read
+  /// the same condition, so a row with `lifted_at` set drops out of the flag at once.
   fn active_at(now: DateTimeUtc) -> Condition {
     Condition::all() //
       .add(BansColumn::LiftedAt.is_null())
@@ -128,12 +128,13 @@ impl<S: SumidaState> BanService<S> {
     Ok(item)
   }
 
-  /// 처분이 겨누는 대상에 대한 권한.
+  /// The permission over what the ban targets.
   ///
-  /// 계정을 겨누는 처분은 그 계정을 편집할 수 있는 사람(`sumida_user:<id>#edit`)이 쓴다 — 조직
-  /// 경계를 넘지 못한다. 계정을 겨누지 않는 처분은 그 환경으로 들어오는 모두를 막으므로 처분
-  /// 네임스페이스의 운영 등급(`service:ban#<operate>`)만 쓴다. 그리고 아무것도 겨누지 않는 처분 —
-  /// 계정도 주소도 비어 있는 행 — 은 모든 요청에 걸려 설치 전체를 잠그므로 누구도 쓰지 못한다.
+  /// A ban targeting an account is written by whoever can edit that account (`sumida_user:<id>#edit`),
+  /// so it cannot cross organization boundaries. A ban targeting no account stops everyone entering
+  /// from that environment, so only the ban namespace's operating grade (`service:ban#<operate>`) may
+  /// write it. And a ban targeting nothing at all, a row with both account and address empty, would
+  /// catch every request and lock the whole installation, so nobody may write it.
   async fn may_target<C: ConnectionTrait>(
     &self,
     user_id: Option<i32>,
@@ -164,7 +165,7 @@ impl<S: SumidaState> BanService<S> {
     }
   }
 
-  /// 처분을 남긴 계정. 세션이 없으면(시스템이 쓰는 처분) 비운다.
+  /// The account that issued the ban. Empty without a session (a ban the system writes).
   fn author(&self) -> Option<i32> {
     self.session.profile.get_id()
   }
@@ -198,8 +199,8 @@ impl<S: SumidaState> BanService<S> {
     Ok(result)
   }
 
-  /// 사용자에게 걸려 있는 유효한 처분을 모두 해제한다. 처분 이력 자체가 기록이므로 행은 지우지
-  /// 않고 `lifted_at` 만 찍는다. 해제할 처분이 없으면 아무것도 바꾸지 않고 성공으로 답한다.
+  /// Lifts every active ban on the user. The ban history is itself a record, so rows are not deleted;
+  /// only `lifted_at` is set. With no ban to lift, nothing changes and the answer is success.
   pub async fn lift_by_user_id(&self, user_id: i32) -> Result<UpdateResult, SumidaError> {
     let txn = self.state.db().begin().await?;
     let now = Utc::now();
@@ -218,7 +219,7 @@ impl<S: SumidaState> BanService<S> {
       return Ok(UpdateResult { rows_affected: 0 });
     }
 
-    // 해제도 쓰기라 이웃한 update/delete 와 같은 행 스코프를 묻는다 — 처분 한 건마다 `ban#edit`.
+    // Lifting is a write too, so it asks the same row scope as update/delete beside it: `ban#edit` per ban.
     for id in &ids {
       Authz::try_check(RESOURCE, *id, "edit", &self.subject(), &txn).await?;
     }
@@ -240,8 +241,8 @@ impl<S: SumidaState> BanService<S> {
     let mut active_model = data.into_active_model();
     active_model.id = Set(id);
 
-    // 지금 겨누는 대상에 대한 권한만으로는 부족하다 — 바꾼 뒤에 겨눌 대상에 대해서도 물어야, 내가
-    // 관리하는 계정의 처분을 남의 계정으로 돌려 세우지 못한다.
+    // The permission over the current target is not enough: asking about the target after the change
+    // too keeps a ban on an account I manage from being turned onto someone else's account.
     let Some(current) = Bans::find_by_id(id).one(&txn).await? else {
       return Err(SumidaError::NoData("Ban".to_owned(), id.to_string()));
     };

@@ -30,7 +30,7 @@ use crate::authz::subject::SubjectSet;
 use crate::util::filter::ConditionQuery;
 use crate::util::pagination::Pagination;
 
-/// 이 서비스가 판정하는 정의(`schema.sz`의 `namespace coupon service = coupon`).
+/// The definition this service decides on (`namespace coupon service = coupon` in `schema.sz`).
 const RESOURCE: &str = "coupon";
 
 pub struct CouponService<S: SumidaState> {
@@ -43,14 +43,14 @@ impl<S: SumidaState> CouponService<S> {
     Self { state, session }
   }
 
-  /// 호출자의 인가 주체 집합. 보안 API 키는 키 자신이 곧 정체성이라 소유자의
-  /// user/role/organization 으로 펼쳐지지 않는다.
+  /// The caller's set of authorization subjects. A secure API key is its own identity, so it does not
+  /// expand into its owner's user/role/organization.
   fn subject(&self) -> SubjectSet {
     SubjectSet::of(&self.session)
   }
 
-  /// 아직 행이 없으므로 판정할 객체도 없다 — `service:coupon#can_create` 라우트 게이트가
-  /// 이 동작의 전부다.
+  /// There is no row yet, so no object to decide on: the `service:coupon#can_create` route gate is
+  /// the whole of this action.
   pub async fn create(&self, data: CreateCoupon) -> Result<CouponCreated, SumidaError> {
     // Exactly one reward: discount (percent_off), credits, or a free plan.
     let rewards = [data.percent_off.is_some(), data.grant_credits.is_some(), data.free_plan_code.is_some()];

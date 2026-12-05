@@ -30,7 +30,7 @@ use crate::authz::subject::SubjectSet;
 use crate::util::filter::ConditionQuery;
 use crate::util::pagination::Pagination;
 
-/// 이 서비스가 판정하는 정의(`schema.sz`의 `namespace mail_form service = mail_form`).
+/// The definition this service decides on (`namespace mail_form service = mail_form` in `schema.sz`).
 const RESOURCE: &str = "mail_form";
 
 pub struct MailFormSendOptions {
@@ -72,14 +72,14 @@ impl<S: SumidaState> MailFormService<S> {
     Self { state, session }
   }
 
-  /// 호출자의 인가 주체 집합. 보안 API 키는 키 자신이 곧 정체성이라 소유자의
-  /// user/role/organization 으로 펼쳐지지 않는다.
+  /// The caller's set of authorization subjects. A secure API key is its own identity, so it does not
+  /// expand into its owner's user/role/organization.
   fn subject(&self) -> SubjectSet {
     SubjectSet::of(&self.session)
   }
 
-  /// 메일 폼은 전역 설정이다 — 만든 사람도 조직도 없으므로 `mail_form#view` 는
-  /// `service:mail_form->operate_read` 하나로만 열린다.
+  /// A mail form is a global setting: it has no creator and no organization, so `mail_form#view`
+  /// opens only through `service:mail_form->operate_read`.
   fn select(&self, query: Select<MailForms>) -> Result<Select<MailForms>, SumidaError> {
     Ok(Authz::filter(RESOURCE, "view", &self.subject(), query)?)
   }

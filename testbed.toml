@@ -12,3 +12,6 @@ languages = ["cargo"]
 
 [check]
 format_toolchain = "nightly"
+quick = ["language"]
+# The Korean the code keeps: none; the ledger holds every code file to that.
+language_ledger = "docs/language-ledger.json"

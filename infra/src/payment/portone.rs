@@ -1,4 +1,4 @@
-//! PortOne (포트원, 구 아임포트) V2 REST API provider.
+//! PortOne (formerly Iamport) V2 REST API provider.
 //!
 //! Docs: <https://developers.portone.io/api/rest-v2>.
 //! - Auth: `POST {base}/login/api-secret` `{apiSecret}` → `{accessToken}`, then
@@ -192,7 +192,7 @@ impl PaymentProvider for PortOneProvider {
     currency: &str,
     order_code: &str,
   ) -> Result<PaymentVerification, PaymentError> {
-    // PortOne V2 billing-key (정기결제) payment:
+    // PortOne V2 billing-key (recurring) payment:
     //   POST {base}/payments/{paymentId}/billing-key
     //   body: { storeId?, channelKey?, billingKey, orderName, amount: { total }, currency }
     //   → PayWithBillingKeyResponse { payment: {…same shape as GET /payments/{id}…} }

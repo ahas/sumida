@@ -2,13 +2,13 @@ use sea_orm_migration::prelude::*;
 
 use super::helper::attach_timestamp_auto_update;
 
-/// system_settings — 공용 운영 설정 key-value 테이블(feature "system-settings").
+/// system_settings: the shared operational key-value settings table (feature "system-settings").
 ///
-/// 값 하나가 곧 행 하나다. `category` 는 화면이 설정을 묶어 보여 주는 축이고, 키마다 하나로
-/// 정해져 있으므로 그 키를 심는 마이그레이션이 함께 정한다. sumida 자신의 키는 여기서 심고,
-/// 그 위에 선 서비스의 키는 각자의 마이그레이션이 심는다.
+/// One value is one row. `category` is the axis the screen groups settings by, and is fixed per key,
+/// so the migration planting the key sets it too. sumida's own keys are planted here, and the keys of
+/// services built on top are planted by their own migrations.
 ///
-/// `updated_by` 로 users 를 참조하므로 소비자 Migrator 에서 sumida init 다음에 배치한다.
+/// It references users through `updated_by`, so in a consumer's Migrator it goes after sumida's init.
 #[derive(DeriveMigrationName)]
 pub struct Migration;
 
@@ -41,7 +41,7 @@ impl MigrationTrait for Migration {
 
     attach_timestamp_auto_update(db, "system_settings").await?;
 
-    // sumida 자신의 설정 시드(인증 정책).
+    // Seeds for sumida's own settings (authentication policy).
     db.execute_unprepared(
       r#"
       INSERT INTO system_settings

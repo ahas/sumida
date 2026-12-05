@@ -7,10 +7,11 @@ use serde_json::Value as JsonValue;
 
 pub use self::dto::*;
 
-// 시스템 설정 서비스 — 소비 서비스 공용 key-value 운영 설정 CRUD.
+// System settings service: key-value operational settings CRUD shared by consuming services.
 //
-// 네임스페이스 비의존(자유 함수): 라우트별 접근 게이트(service_ap!)와 갱신자 세션은 각 소비자
-// 컨트롤러가 소유한다. 세션은 갱신자 기록(updated_by)용으로만 컨트롤러에서 넘어온다.
+// Namespace-independent (free functions): the per-route access gate (service_ap!) and the updater's
+// session belong to each consumer's controller. The session comes from the controller only to record
+// the updater (updated_by).
 
 pub async fn list<C: ConnectionTrait>(db: &C) -> Result<Vec<SystemSettingItem>, SumidaError> {
   Ok(SystemSettings::find().into_model::<SystemSettingItem>().all(db).await?)
@@ -20,8 +21,8 @@ pub async fn get<C: ConnectionTrait>(db: &C, key: &str) -> Result<Option<SystemS
   Ok(SystemSettings::find_by_id(key).into_model::<SystemSettingItem>().one(db).await?)
 }
 
-/// 값 갱신 — data_type 정합성·min/max 범위 검증 후 entity `set_value` 위임
-/// (is_editable 검사는 `set_value` 안에서 수행).
+/// Updates a value: checks data_type consistency and the min/max range, then delegates to the entity's
+/// `set_value` (the is_editable check happens inside `set_value`).
 pub async fn update<C: ConnectionTrait>(
   db: &C,
   key: &str,

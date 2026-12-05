@@ -1,33 +1,34 @@
-//! 컴파일타임 능력(capability) 레지스트리.
+//! Compile-time capability registry.
 //!
-//! 각 기능 모듈은 자신의 feature가 켜졌을 때만 `inventory::submit!`으로 자기 자신을 등록한다.
-//! 따라서 `inventory::iter::<Capability>`는 런타임에 "이 빌드에 켜진 기능 집합"을 정확히 돌려준다.
-//! sumida 를 쓰는 서비스도 `sumida::api::Capability`를 동일하게 submit 하면 링크타임에 병합된다.
+//! Each feature module registers itself with `inventory::submit!` only when its feature is on.
+//! So `inventory::iter::<Capability>` returns exactly "the set of features enabled in this build" at
+//! runtime. A service using sumida that submits `sumida::api::Capability` the same way is merged in at
+//! link time.
 use serde::Serialize;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Capability {
-  /// 안정적 키(와이어/클라 식별자). 예: "board", "cloud".
+  /// Stable key (wire/client identifier). For example "board", "cloud".
   pub key:   &'static str,
-  /// 소유 그룹. 예: "sumida", 또는 소비 서비스의 이름.
+  /// Owning group. For example "sumida", or the consuming service's name.
   pub group: &'static str,
-  /// 사람이 읽는 라벨.
+  /// Human-readable label.
   pub label: &'static str,
 }
 
 inventory::collect!(Capability);
 
-/// 이 빌드에 컴파일된(=켜진) 모든 능력.
+/// Every capability compiled into (that is, enabled in) this build.
 pub fn enabled() -> Vec<&'static Capability> {
   inventory::iter::<Capability>.into_iter().collect()
 }
 
-/// 특정 키가 켜져 있는지.
+/// Whether a given key is enabled.
 pub fn has(key: &str) -> bool {
   inventory::iter::<Capability>.into_iter().any(|c| c.key == key)
 }
 
-// --- sumida 자체 기능 능력(각 feature가 켜졌을 때만 등록) ---
+// --- sumida's own feature capabilities (each registered only when its feature is on) ---
 #[cfg(feature = "board")]
 inventory::submit!(Capability {
   key:   "board",

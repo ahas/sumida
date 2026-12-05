@@ -23,7 +23,7 @@ use crate::authz::subject::SubjectSet;
 use crate::util::filter::ConditionQuery;
 use crate::util::pagination::Pagination;
 
-/// 이 서비스가 판정하는 정의(`schema.sz`의 `namespace board_group service = board_group`).
+/// The definition this service decides on (`namespace board_group service = board_group` in `schema.sz`).
 const RESOURCE: &str = "board_group";
 
 pub struct BoardGroupService<S: SumidaState> {
@@ -36,8 +36,8 @@ impl<S: SumidaState> BoardGroupService<S> {
     Self { state, session }
   }
 
-  /// 호출자의 인가 주체 집합. 보안 API 키는 키 자신이 곧 정체성이라 소유자의
-  /// user/role/organization 으로 펼쳐지지 않는다.
+  /// The caller's set of authorization subjects. A secure API key is its own identity, so it does not
+  /// expand into its owner's user/role/organization.
   fn subject(&self) -> SubjectSet {
     SubjectSet::of(&self.session)
   }
@@ -46,8 +46,8 @@ impl<S: SumidaState> BoardGroupService<S> {
     query.select_only().expr(Expr::col((BoardGroups, Asterisk)))
   }
 
-  /// 행 스코프는 `board_group#view` 술어 하나 — 상위 그룹의 부여(`viewer^`)와 차단(`blocked^`)이
-  /// 규칙 안에 함께 들어 있다.
+  /// The row scope is the one `board_group#view` predicate: the parent group's grants (`viewer^`) and
+  /// blocks (`blocked^`) stand together inside the rules.
   fn select(&self, query: Select<BoardGroups>) -> Result<Select<BoardGroups>, SumidaError> {
     Ok(Authz::filter(RESOURCE, "view", &self.subject(), Self::default_query_with(query))?)
   }
@@ -111,8 +111,8 @@ impl<S: SumidaState> BoardGroupService<S> {
 
   pub async fn delete(&self, id: i32) -> Result<DeleteResult, SumidaError> {
     let txn = self.state.db().begin().await?;
-    // `board_group` 에는 `remove` 가 없다. `own = owner^ | service:board_group->operate_delete`
-    // 자체가 "지울 수 있다"이므로 삭제는 `own` 으로 인가한다.
+    // `board_group` has no `remove`. `own = owner^ | service:board_group->operate_delete` itself
+    // means "may delete", so deletion is authorized by `own`.
     Authz::try_check(RESOURCE, id, "own", &self.subject(), &txn).await?;
     let result = BoardGroups::delete_by_id(id).exec(&txn).await?;
     txn.commit().await?;

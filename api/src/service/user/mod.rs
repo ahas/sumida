@@ -37,10 +37,10 @@ use crate::util::filter::ConditionQuery;
 use crate::util::pagination::Pagination;
 use crate::util::user::hash_password;
 
-/// 이 서비스가 판정하는 정의(`schema.sz`의 `namespace user service = sumida_user`).
+/// The definition this service decides on (`namespace user service = sumida_user` in `schema.sz`).
 ///
-/// 정의 이름이 네임스페이스와 다른 유일한 자리다. `user` 는 주체 타입이고 `sumida_user` 는
-/// "그 사람에게 무언가를 할 수 있는가"라는 객체 쪽이다.
+/// The one place the definition name differs from the namespace. `user` is the subject type, and
+/// `sumida_user` is the object side: "can something be done to that person".
 const RESOURCE: &str = "sumida_user";
 
 pub struct UserService<S: SumidaState> {
@@ -53,15 +53,15 @@ impl<S: SumidaState> UserService<S> {
     Self { state, session }
   }
 
-  /// 호출자의 인가 주체 집합. 보안 API 키는 키 자신이 곧 정체성이라 소유자의
-  /// user/role/organization 으로 펼쳐지지 않는다.
+  /// The caller's set of authorization subjects. A secure API key is its own identity, so it does not
+  /// expand into its owner's user/role/organization.
   pub(crate) fn subject(&self) -> SubjectSet {
     SubjectSet::of(&self.session)
   }
 
-  /// 호출자가 플랫폼 관리자인가. 세션의 `is_admin` 이 아니라 규칙(`platform:root#superuser`)에
-  /// 묻는다 — 보안 API 키는 소유자의 관리자 플래그를 물려받지 않아야 하는데, 세션 필드는 키
-  /// 소유자의 것으로 채워져 있다.
+  /// Whether the caller is a platform administrator. It asks the rules (`platform:root#superuser`),
+  /// not the session's `is_admin`: a secure API key must not inherit its owner's administrator flag,
+  /// yet the session fields are filled with the key owner's.
   async fn is_superuser<C: sea_orm::ConnectionTrait>(&self, db: &C) -> Result<bool, SumidaError> {
     Ok(Authz::is_superuser(&self.subject(), db).await?)
   }
@@ -91,9 +91,9 @@ impl<S: SumidaState> UserService<S> {
       .join_as(JoinType::LeftJoin, entity::users::Relation::Role.def(), role_alias.clone())
   }
 
-  /// 행 스코프는 `sumida_user#view` 술어 하나 — 상위 조직 관리자의 도달(`org->manage_user`)이
-  /// 목록과 단건 판정에서 같은 규칙으로 나온다. 둘을 따로 구현하면 하나는 통과하고 다른 하나는
-  /// 막는 어긋남이 구조적으로 가능해진다.
+  /// The row scope is the one `sumida_user#view` predicate: what parent organizations' managers reach
+  /// (`org->manage_user`) comes from the same rule for the list and for the single decision. Built
+  /// separately, one could pass while the other refuses, a mismatch made structurally possible.
   pub(crate) fn select(&self, query: Select<Users>) -> Result<Select<Users>, SumidaError> {
     Ok(Authz::filter(RESOURCE, "view", &self.subject(), Self::default_query_with(query))?)
   }
@@ -177,8 +177,8 @@ impl<S: SumidaState> UserService<S> {
     //   (1) is_admin = true                          → full update including security fields
     //   (2) `sumida_user:<id>#edit`                  → limited to users the caller manages, which
     //                                                  the rule resolves through `org->manage_user`
-    //                                                  (조상 조직의 부여가 하위 조직 사용자에게
-    //                                                  닿는다). Security fields
+    //                                                  (an ancestor organization's grant reaches the
+    //                                                  users of its sub-organizations). Security fields
     //                                                  (is_admin/role_id/organization_id/is_enabled) locked
     //   (3) otherwise                                 → blocked (NoAccessPermission)
     //
@@ -239,9 +239,9 @@ impl<S: SumidaState> UserService<S> {
       self.ensure_reachable(&user, &txn).await?;
     }
 
-    // 계정이 사라지면 그 계정 앞으로 남은 부여도, 그 계정의 키 앞으로 남은 부여도, 그 계정을
-    // 대상으로 한 부여도 함께 사라진다. `relation_tuples` 에는 사용자로 가는 외래키가 없어서
-    // 남겨 두면 같은 id 로 다시 열린 계정이 그것을 전부 물려받는다.
+    // When an account goes, the grants left on it, the grants left on its keys and the grants targeting
+    // it all go with it. `relation_tuples` has no foreign key to users, so left behind, an account
+    // reopened with the same id would inherit them all.
     let keys: Vec<String> = ApiKeys::find()
       .select_only()
       .column(entity::api_keys::Column::Key)
@@ -264,9 +264,9 @@ impl<S: SumidaState> UserService<S> {
   pub async fn invite(&self, user_id: i32) -> Result<(), SumidaError> {
     let txn = self.state.db().begin().await?;
 
-    // 초대는 그 사람에게 하는 일이라 `sumida_user:<id>#edit` 를 묻는다. 그리고 초대를 받아들이면
-    // 계정이 켜지므로, 꺼진 계정을 초대하는 것은 `is_enabled` 를 바꾸는 일 — update() 에서 플랫폼
-    // 관리자만 바꿀 수 있는 보안 필드다.
+    // An invitation is something done to that person, so it asks `sumida_user:<id>#edit`. And accepting
+    // an invitation enables the account, so inviting a disabled account changes `is_enabled`, a
+    // security field only a platform administrator may change in update().
     Authz::try_check(RESOURCE, user_id, "edit", &self.subject(), &txn).await?;
 
     let Some(user) = Users::find_by_id(user_id).one(&txn).await? else {
@@ -278,8 +278,8 @@ impl<S: SumidaState> UserService<S> {
     if !user.is_enabled && !self.is_superuser(&txn).await? {
       return Err(SumidaError::NoAccessPermission);
     }
-    // 이메일 없음 검증은 mail-form 여부와 무관하게 유지한다(초대는 이메일 전제).
-    // `receiver` 는 mail-form 발송에서만 읽힌다.
+    // The no-email check stays regardless of mail-form (an invitation presumes an email).
+    // `receiver` is read only when sending through mail-form.
     #[cfg_attr(not(feature = "mail-form"), allow(unused_variables))]
     let Some(receiver) = user.email else {
       return Err(SumidaError::NoUserEmail(user_id));
@@ -289,8 +289,8 @@ impl<S: SumidaState> UserService<S> {
 
     UserInvitationService::<S>::upsert(user_id, uuid, &txn).await?;
 
-    // 초대 이메일 발송은 mail-form 기능에 의존한다. 꺼지면 초대 레코드(UUID)는 그대로 만들되
-    // 메일만 생략한다(소비자가 초대 링크를 다른 채널로 전달 가능).
+    // Sending the invitation email depends on the mail-form feature. With it off, the invitation record
+    // (UUID) is still created and only the mail is skipped (the consumer can deliver the link elsewhere).
     #[cfg(feature = "mail-form")]
     {
       let opts = settings::get().smtp.as_ref().map(|opts| MailFormSendOptions {

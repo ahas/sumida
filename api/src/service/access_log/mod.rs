@@ -23,7 +23,7 @@ use crate::authz::subject::SubjectSet;
 use crate::util::filter::ConditionQuery;
 use crate::util::pagination::Pagination;
 
-/// 이 서비스가 판정하는 정의(`schema.sz`의 `namespace access_log service = access_log`).
+/// The definition this service decides on (`namespace access_log service = access_log` in `schema.sz`).
 const RESOURCE: &str = "access_log";
 
 pub struct AccessLogService<S: SumidaState> {
@@ -36,8 +36,8 @@ impl<S: SumidaState> AccessLogService<S> {
     Self { state, session }
   }
 
-  /// 호출자의 인가 주체 집합. 보안 API 키는 키 자신이 곧 정체성이라 소유자의
-  /// user/role/organization 으로 펼쳐지지 않는다.
+  /// The caller's set of authorization subjects. A secure API key is its own identity, so it does not
+  /// expand into its owner's user/role/organization.
   fn subject(&self) -> SubjectSet {
     SubjectSet::of(&self.session)
   }
@@ -57,8 +57,8 @@ impl<S: SumidaState> AccessLogService<S> {
       .join_as(JoinType::LeftJoin, entity::access_logs::Relation::User.def(), user_alias.clone())
   }
 
-  /// 행 스코프는 `access_log#view` 술어 하나로 붙는다 — filter/COUNT/ORDER BY/LIMIT 이 한
-  /// 문장에 그대로 남는다.
+  /// The row scope attaches as the one `access_log#view` predicate: filter/COUNT/ORDER BY/LIMIT stay in
+  /// one statement as they are.
   fn select(&self, query: Select<AccessLogs>) -> Result<Select<AccessLogs>, SumidaError> {
     Ok(Authz::filter(RESOURCE, "view", &self.subject(), Self::default_query_with(query))?)
   }

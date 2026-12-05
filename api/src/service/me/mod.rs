@@ -30,8 +30,8 @@ impl<S: SumidaState> MeService<S> {
     Self { state, session }
   }
 
-  /// `/me` 는 언제나 세션 본인의 행이므로 행 스코프를 붙이지 않는다. 열·조인은
-  /// `/users` 와 같은 것을 써야 응답 모양이 갈라지지 않으므로 `UserService` 의 것을 그대로 쓴다.
+  /// `/me` is always the session's own row, so no row scope is attached. Its columns and joins must be
+  /// the same as `/users` so the response shapes do not split, so it uses `UserService`'s as they are.
   fn default_query_with(query: Select<Users>) -> Select<Users> {
     UserService::<S>::default_query_with(query)
   }
@@ -71,9 +71,10 @@ impl<S: SumidaState> MeService<S> {
     let current = Users::find_by_id(user_id).one(db).await?.ok_or(SumidaError::InvalidAccount)?;
     let email_changes = matches!(&model.email, Set(email) if *email != current.email);
 
-    // 비밀번호와 이메일은 계정을 넘겨주는 변경이다 — 비밀번호는 로그인이고 이메일은 재설정 코드가
-    // 가는 곳이다. 그래서 요청이 들고 온 자격(잠깐 훔친 쿠키나 토큰일 수 있다) 말고 증명을 하나 더
-    // 요구한다. 보안 키는 자기가 받은 것만 가지므로 계정 자체를 바꾸지 못한다.
+    // Password and email changes hand the account over: the password is the login, and the email is
+    // where reset codes go. So besides the credential the request carries (which may be a briefly
+    // stolen cookie or token), one more proof is required. A secure key holds only what it was given,
+    // so it cannot change the account itself.
     if password.is_some() || email_changes {
       if self.session.profile.api_key.is_some() {
         return Err(SumidaError::NoAccessPermission);
@@ -83,8 +84,8 @@ impl<S: SumidaState> MeService<S> {
 
     if let Some(ref password) = password {
       model.password = Set(hash_password(password).map_err(|e| SumidaError::Unsupported(e.to_string()))?);
-      // 새 비밀번호는 그전에 내준 세션과 토큰을 모두 무효로 만든다 — 바꾸는 이유가 그것이 남의 손에
-      // 있을지 모른다는 것이기 때문이다.
+      // A new password voids every session and token issued before it, since the reason to change
+      // it is that they may be in someone else's hands.
       model.credentials_reset_at = Set(Some(Utc::now()));
     }
 
@@ -97,8 +98,8 @@ impl<S: SumidaState> MeService<S> {
 
     let updated = Users::update(model).exec(db).await?;
 
-    // 바꾼 사람 자신의 쿠키 세션은 재설정 뒤에 새로 세워서 로그인을 유지한다. 헤더로 들어온
-    // 토큰은 다시 발급받아야 한다.
+    // The changer's own cookie session is set up anew after the reset, so they stay logged in. A token
+    // that came in a header must be issued again.
     if password.is_some() && !self.session.is_request_local().await {
       let expiry = self.session.profile.expiry;
       self.session.authorize(user_id, &username, expiry, db).await?;
@@ -107,9 +108,9 @@ impl<S: SumidaState> MeService<S> {
     Ok(updated)
   }
 
-  /// 비밀번호·이메일 변경의 증명. 인증 코드(`account-change`)가 오면 그것을, 아니면 현재
-  /// 비밀번호를 본다. 틀린 비밀번호는 로그인 실패와 같이 기록되고 같은 차단 규칙에 걸린다 —
-  /// 그렇지 않으면 이 경로가 잠금 없는 비밀번호 확인 창구가 된다.
+  /// The proof for a password or email change. With a verification code (`account-change`) it checks
+  /// that, otherwise the current password. A wrong password is recorded like a failed login and falls
+  /// under the same lockout rule; otherwise this path would be a password check with no lockout.
   async fn prove(
     &mut self,
     user: &entity::users::Model,

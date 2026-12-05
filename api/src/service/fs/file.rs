@@ -24,7 +24,7 @@ use crate::util::filter::ConditionQuery;
 use crate::util::pagination::Pagination;
 use crate::util::storage::{Storage, SumidaStorage, attachment_disposition, harden_file_response};
 
-/// 이 서비스가 판정하는 정의(`schema.sz`의 `namespace file service = file`).
+/// The definition this service decides on (`namespace file service = file` in `schema.sz`).
 const RESOURCE: &str = "file";
 
 pub struct FileService<S: SumidaState> {
@@ -37,8 +37,8 @@ impl<S: SumidaState> FileService<S> {
     FileService { state, session }
   }
 
-  /// 호출자의 인가 주체 집합. 보안 API 키는 키 자신이 곧 정체성이라 소유자의
-  /// user/role/organization 으로 펼쳐지지 않는다.
+  /// The caller's set of authorization subjects. A secure API key is its own identity, so it does not
+  /// expand into its owner's user/role/organization.
   fn subject(&self) -> SubjectSet {
     SubjectSet::of(&self.session)
   }
@@ -49,9 +49,10 @@ impl<S: SumidaState> FileService<S> {
       .left_join(Users)
   }
 
-  /// 행 스코프는 `file#view` 술어 하나 — 업로더 본인(`owner`, `files.user_id` 에서 파생),
-  /// 명시적 공유(`viewer`), 조직 관리자가 규칙 한 줄에 함께 들어 있다. 같은 술어가 목록과
-  /// `get_stats` 의 집계에 그대로 붙으므로 둘이 갈라질 수 없다(G11).
+  /// The row scope is the one `file#view` predicate: the uploader (`owner`, derived from
+  /// `files.user_id`), explicit shares (`viewer`) and organization managers stand together in a single
+  /// line of the rules. The same predicate attaches to the list and to `get_stats`'s aggregate, so the
+  /// two cannot split (G11).
   fn select(&self, query: Select<Files>) -> Result<Select<Files>, SumidaError> {
     Ok(Authz::filter(RESOURCE, "view", &self.subject(), Self::default_query_with(query))?)
   }
@@ -156,8 +157,8 @@ impl<S: SumidaState> FileService<S> {
 
     result?;
 
-    // 업로더 소유권을 정책 행으로 따로 심지 않는다. `file#owner` 는 방금 `Set` 한
-    // `files.user_id` 에서 파생되므로, 저장된 행과 어긋날 수 있는 두 번째 사본이 아예 없다.
+    // The uploader's ownership is not planted as a separate policy row. `file#owner` derives from the
+    // `files.user_id` just `Set`, so no second copy exists to drift from the stored row.
     Ok(FileUploaded { uuid: file_uuid })
   }
 
@@ -216,7 +217,8 @@ impl<S: SumidaState> FileService<S> {
     db: &C,
   ) -> Result<(), SumidaError> {
     // A file attached to a board post inherits that post's content visibility. (feature = "board")
-    // board 기능이 꺼지면 board_files 정션이 없어 어떤 파일도 첨부 상태가 아니므로 generic 경로로 폴백한다.
+    // With the board feature off there is no board_files junction and no file is attached, so this
+    // falls back to the generic path.
     #[cfg(feature = "board")]
     {
       use entity::bps::board_files::Column as BoardFileColumn;
@@ -251,8 +253,8 @@ impl<S: SumidaState> FileService<S> {
 
   pub async fn delete(&self, uuid: Uuid, data: DeleteFile) -> Result<DeleteResult, SumidaError> {
     let txn = self.state.db().begin().await?;
-    // `view` 스코프는 읽기 권한만 있는 파일도 통과시킨다. 삭제는 `remove` 로 인가한다 —
-    // 문자열이 다른 것이 아니라 규칙이 다른 별개의 권한이다(G12).
+    // The `view` scope also lets through files with only read permission. Deletion is authorized by
+    // `remove`: not a different string but a separate permission with a different rule (G12).
     Authz::try_check(RESOURCE, uuid, "remove", &self.subject(), &txn).await?;
 
     let Some(file) = Files::find_by_id(uuid).one(&txn).await? else {
@@ -265,7 +267,7 @@ impl<S: SumidaState> FileService<S> {
 
     let result = Files::delete_by_id(uuid).exec(&txn).await?;
 
-    // 이 파일에 걸린 공유 튜플이 파일보다 오래 남지 않게 함께 지운다.
+    // Delete the share tuples on this file with it, so they do not outlive the file.
     Authz::revoke_unchecked(TupleFilter::object(RESOURCE, &uuid.to_string()), &txn).await?;
 
     txn.commit().await?;
@@ -280,8 +282,8 @@ impl<S: SumidaState> FileService<S> {
     use entity::fs::files::Column;
 
     let db = self.state.db();
-    // list()와 동일한 접근 정책 스코프 위에서 집계한다. 스코프 없이 집계하면 합계/분포에
-    // 조회 권한이 없는 다른 사용자의 파일 메타데이터가 그대로 새어 나간다.
+    // Aggregate over the same access-policy scope as list(). Aggregating without the scope would leak
+    // the file metadata of other users the caller may not view into the totals and distributions.
     let base_query = filter.apply(self.select(Files::find())?);
 
     let total_result = base_query

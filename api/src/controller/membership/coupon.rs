@@ -337,8 +337,9 @@ impl<S: SumidaState> ApiController<S> for CouponController<S> {
       )
       .descriptor::<CouponFilter>()
       .create(Router::new().route("/", routing::post(create::<S>)))
-      // 배포와 회수는 쿠폰 자체를 손보는 일이라 `update` 로 묶는다. 서비스 쪽 행 점검도 같은
-      // `coupon#edit` 이므로 게이트를 통과한 호출자가 행에서 다른 이유로 막히지 않는다.
+      // Distributing and revoking work on the coupon itself, so they go under `update`. The service's
+      // row check is the same `coupon#edit`, so a caller past the gate is not stopped at the row for
+      // another reason.
       .update(
         Router::new()
           .route(ONE, routing::patch(update::<S>))
@@ -347,8 +348,9 @@ impl<S: SumidaState> ApiController<S> for CouponController<S> {
           .route(GRANT_BULK, routing::post(grant_bulk::<S>)),
       )
       .delete(Router::new().route(ONE, routing::delete(delete::<S>)))
-      // 받은 것을 쓰는 길은 관리 게이트 바깥이다. 자기 앞으로 발행된 쿠폰을 보고 쓰는 데에
-      // 쿠폰 관리 권한을 요구하면, 평범한 계정이 자기가 받은 것을 쓰지 못한다.
+      // The path to use what was received lies outside the management gate. Requiring coupon management
+      // permission to view and use a coupon issued to oneself would stop an ordinary account from using
+      // what it received.
       .ungated(
         Router::new()
           .route(MINE, routing::get(mine::<S>))

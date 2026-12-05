@@ -1,10 +1,10 @@
-//! 문서 파생 매크로가 읽는 타입 별칭을 남긴다.
+//! Leaves the type aliases the doc-derive macro reads.
 //!
-//! 파생은 필드 타입을 **문법**으로만 읽는다. `DateTimeUtc` 는 sea-orm 이 chrono 타입에 붙인
-//! 이름이라, 그 사실을 여기서 한 번 말해 주지 않으면 시각 필드마다 "string, date-time" 을 손으로
-//! 적어야 하고 그 손글씨가 필드 타입과 따로 놀 수 있다.
+//! The derive reads a field's type by **syntax** alone. `DateTimeUtc` is the name sea-orm gives a chrono
+//! type, so unless that fact is stated once here, every timestamp field would need "string, date-time"
+//! written by hand, and that handwriting could drift from the field's type.
 //!
-//! 문서를 만들지 않는 빌드에서는 아무것도 하지 않는다.
+//! A build that makes no docs does nothing here.
 fn main() {
   #[cfg(feature = "openapi")]
   utoipa_config::Config::new()

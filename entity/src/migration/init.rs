@@ -38,7 +38,7 @@ enum Users {
   IsEnabled,
   RoleId,
   OrganizationId,
-  /// 이 계정이 마지막으로 자격을 재설정한 순간.
+  /// The moment this account last reset its credentials.
   CredentialsResetAt,
   CreatedAt,
   UpdatedAt,
@@ -660,9 +660,9 @@ impl MigrationTrait for Migration {
       .await?;
     attach_timestamp_auto_update(db, "mail_forms").await?;
 
-    // 비밀번호를 바꾸는 이유는 이미 내준 자격이 남의 손에 있을 수 있어서다. 토큰도 세션 쿠키도
-    // 가져간 쪽이 든 것과 구별할 수 없으므로, 계정이 재설정 시각을 들고 로그인 경로가 그 이전에
-    // 세워진 자격을 전부 거절한다.
+    // A password is changed because credentials already issued may be in someone else's hands. A token
+    // or a session cookie cannot be told from the one the taker holds, so the account carries its reset
+    // time and the login path refuses every credential set up before it.
     db.execute_unprepared(
       r#"
       COMMENT ON COLUMN users.credentials_reset_at IS

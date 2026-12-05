@@ -30,7 +30,7 @@ use crate::service::grants::{from_service_grants, to_service_grants};
 use crate::util::filter::ConditionQuery;
 use crate::util::pagination::Pagination;
 
-/// 이 서비스가 판정하는 정의(`schema.sz`의 `namespace api_key service = api_key`).
+/// The definition this service decides on (`namespace api_key service = api_key` in `schema.sz`).
 const RESOURCE: &str = "api_key";
 
 /// Converts an API key into a hash for storage and lookup. The plaintext is exposed only once at issuance; the DB keeps only the hash.
@@ -49,14 +49,14 @@ impl<S: SumidaState> ApiKeyService<S> {
     ApiKeyService { state, session }
   }
 
-  /// 호출자의 인가 주체 집합. 보안 API 키는 키 자신이 곧 정체성이라 소유자의
-  /// user/role/organization 으로 펼쳐지지 않는다.
+  /// The caller's set of authorization subjects. A secure API key is its own identity, so it does not
+  /// expand into its owner's user/role/organization.
   fn subject(&self) -> SubjectSet {
     SubjectSet::of(&self.session)
   }
 
-  /// 키가 부여를 **받는** 쪽으로 등장할 때의 주체 키. 키를 가리키는 것은 언제나 키 값이 아니라
-  /// 그 해시다.
+  /// The subject key when a key appears on the side that **receives** a grant. A key is always
+  /// pointed to by its hash, never by its value.
   fn holder(key_hash: &str) -> SubjectKey {
     SubjectKey::apikey(key_hash)
   }
@@ -82,8 +82,8 @@ impl<S: SumidaState> ApiKeyService<S> {
       .join_as(JoinType::InnerJoin, entity::api_keys::Relation::User.def(), user_alias.clone())
   }
 
-  /// 행 스코프는 `api_key#view` 술어 하나 — 키 소유자 본인과 그 사람을 관리하는 조직이 규칙
-  /// 한 줄에 함께 들어 있다.
+  /// The row scope is the one `api_key#view` predicate: the key's owner and the organizations managing
+  /// that person stand together in a single line of the rules.
   fn select(&self, query: Select<ApiKeys>) -> Result<Select<ApiKeys>, SumidaError> {
     Ok(Authz::filter(RESOURCE, "view", &self.subject(), Self::default_query_with(query))?)
   }
@@ -121,7 +121,7 @@ impl<S: SumidaState> ApiKeyService<S> {
     };
 
     if api_key.is_secured {
-      // 보안 키가 보유한 라우트 게이트. 폼이 읽고 되돌려 보내는 모양 그대로다.
+      // The route gates the secure key holds, in the very shape the form reads and sends back.
       let held = SubjectSet::from_parts(vec![Self::holder(key).key()], Vec::new());
       api_key.access_policies = Some(from_service_grants(Authz::service_grants(&held, &txn).await?));
     }
@@ -138,18 +138,19 @@ impl<S: SumidaState> ApiKeyService<S> {
   /// Issues a new API key. The plaintext key is exposed **only once, via this return value**, and the DB stores only the hash.
   /// Policies (access_policies) are also bound to the hash identifier (`api:<hash>`) (looked up by hash on verify).
   pub async fn create(&self, data: CreateApiKey) -> Result<String, SumidaError> {
-    // 발급된 키로 인증하면 세션이 키 소유자의 권한을 그대로 상속하므로(layer::user_guard::verify_api_key),
-    // 타인 명의 발급을 허용하면 `api_key:create` 권한만으로 그 계정을 탈취할 수 있다.
-    // 세션 사용자로 조용히 덮어쓰지 않고 거부해, 호출자가 잘못된 요청임을 알 수 있게 한다.
+    // Authenticating with an issued key makes the session inherit the key owner's permissions as they
+    // are (layer::user_guard::verify_api_key), so allowing issuance in another's name would let the
+    // `api_key:create` permission alone take over that account. Rather than silently overwrite it with
+    // the session user, refuse, so the caller learns the request was wrong.
     //
-    // 관리자 여부는 세션 필드가 아니라 규칙에 묻는다. 보안 키로 들어온 요청은 세션에 소유자의
-    // `is_admin` 이 실려 있지만 소유자의 권한은 갖지 않는다.
+    // Whether the caller is an administrator is asked of the rules, not a session field. A request made
+    // with a secure key carries its owner's `is_admin` in the session but not the owner's permissions.
     let db = self.state.db();
     if data.user_id != self.session.profile.id && !Authz::is_superuser(&self.subject(), db).await? {
       return Err(SumidaError::NoAccessPermission);
     }
-    // 보안 키는 자기가 받은 것만 가진다. 그런 키가 비보안 키를 발급하면 소유자의 신원 전체로
-    // 펼쳐지는 키가 생기므로, 보안 키로 들어온 요청은 보안 키만 발급한다.
+    // A secure key holds only what it was given. If such a key issued a non-secure key, that key would
+    // expand to the owner's whole identity, so a request made with a secure key issues only secure keys.
     if self.session.profile.api_key.is_some() && !data.is_secured.0.unwrap_or_default() {
       return Err(SumidaError::NoAccessPermission);
     }
@@ -175,8 +176,8 @@ impl<S: SumidaState> ApiKeyService<S> {
       match ApiKeys::insert(active_model).exec(&txn).await {
         Ok(_) => {
           if let Some(user_aps) = user_aps {
-            // 권한 검사는 `replace_service_grants` 안에서 네임스페이스마다
-            // `service:<namespace>#grant` 로 이뤄진다.
+            // The permission check happens inside `replace_service_grants`, per namespace, as
+            // `service:<namespace>#grant`.
             let grants = to_service_grants(&user_aps)?;
             Authz::replace_service_grants(&Self::holder(&key_hash), &grants, &self.subject(), &txn).await?;
           }
@@ -230,8 +231,8 @@ impl<S: SumidaState> ApiKeyService<S> {
   pub async fn delete(&self, key: &str) -> Result<DeleteResult, SumidaError> {
     let txn = self.state.db().begin().await?;
     Authz::try_check(RESOURCE, key, "remove", &self.subject(), &txn).await?;
-    // 키가 사라지면 그 키 앞으로 남은 부여도 전부 사라진다. 남겨 두면 같은 해시가 다시 발급될 때
-    // 새 키가 옛 부여를 물려받는다.
+    // When a key goes, every grant left on it goes too. Left behind, a new key issued with the same hash
+    // would inherit the old grants.
     Authz::revoke_all_of(&Self::holder(key), &txn).await?;
 
     let result = ApiKeys::delete_by_id(key).exec(&txn).await?;

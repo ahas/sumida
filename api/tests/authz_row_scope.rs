@@ -162,8 +162,8 @@ async fn users_are_scoped_by_the_organization_tier_in_both_directions() {
     .await
     .expect("gate");
 
-  // (2) 게이트만 있는 상태 — 행 스코프가 거절해야 한다. 403 이 나오면 게이트가 막은 것이고,
-  // 그러면 이 케이스는 아무것도 증명하지 않는다.
+  // (2) With only the gate: the row scope must refuse. A 403 would mean the gate refused, and then
+  // this case would prove nothing.
   let session = Session::login(mock.server.addr, &manager.user, "manager of the subject org").await;
   session.assert_authenticated().await;
   session
@@ -172,7 +172,8 @@ async fn users_are_scoped_by_the_organization_tier_in_both_directions() {
     .assert(Access::Unauthenticated);
   session.probe_list("/users?limit=200").await.assert_empty();
 
-  // (3) 조직 층을 주면 목록과 단건이 함께 열린다 — 그리고 딱 부분트리까지만.
+  // (3) Giving the organization layer opens the list and the single read together, and only down to
+  // the subtree.
   grant_org_scope(&db, &manager.user, tree.subject, "user_manager")
     .await
     .expect("org tier");
@@ -271,8 +272,8 @@ async fn files_are_scoped_by_ownership_and_by_share() {
   let outsider_session = Session::login(mock.server.addr, &outsider, "a caller with the gate only").await;
   outsider_session.assert_authenticated().await;
 
-  // 업로더는 부여 없이도 자기 파일을 본다 — `file#owner` 가 `files.user_id` 에서 파생되기
-  // 때문이다. 소유권이 별도의 행이면 그 행과 컬럼이 어긋날 수 있다.
+  // The uploader sees their own file without a grant, because `file#owner` derives from
+  // `files.user_id`. Were ownership a separate row, that row and the column could drift apart.
   assert_listed(
     &owner_session.probe_list("/files?limit=200").await,
     "uuid",
@@ -280,7 +281,7 @@ async fn files_are_scoped_by_ownership_and_by_share() {
     "the owner's file list",
   );
 
-  // 게이트만 가진 호출자는 행 스코프에서 걸린다. 403 이면 게이트가 막은 것이다.
+  // A caller with only the gate is stopped at the row scope. A 403 would mean the gate stopped it.
   let listed = outsider_session.probe_list("/files?limit=200").await;
   assert_listed(&listed, "uuid", &[], "an outsider's file list");
   assert!(
@@ -292,7 +293,7 @@ async fn files_are_scoped_by_ownership_and_by_share() {
     "an outsider with the gate alone reached a file"
   );
 
-  // 공유 튜플 하나면 그 파일 하나가 열린다 — 다른 파일은 열리지 않는다.
+  // One share tuple opens that one file; other files stay closed.
   grant_object(&db, &outsider, "file", &shared.to_string(), vec!["read".into()])
     .await
     .expect("share one file");
@@ -312,11 +313,11 @@ async fn files_are_scoped_by_ownership_and_by_share() {
     "one share reached a file it does not name"
   );
 
-  // 집계와 목록이 같은 술어라는 것은 평가기 층에서
-  // `authz_regressions.rs::g11_the_file_aggregate_and_the_file_list_are_one_predicate` 가 든다.
-  // 여기서 HTTP 로 재확인하지 않는 이유는 `GET /files/stats` 가 인가와 무관하게 깨져 있기
-  // 때문이다: `SUM(files.size)` 는 Postgres 에서 `numeric` 인데 핸들러가 `Option<i64>` 로 디코딩해
-  // 스코프 안에 파일이 하나라도 있으면 500 이 난다.
+  // That the aggregate and the list are one predicate is held at the evaluator layer by
+  // `authz_regressions.rs::g11_the_file_aggregate_and_the_file_list_are_one_predicate`.
+  // It is not rechecked over HTTP here because `GET /files/stats` is broken regardless of
+  // authorization: `SUM(files.size)` is `numeric` in Postgres while the handler decodes it as
+  // `Option<i64>`, so it answers 500 as soon as the scope holds a single file.
 }
 
 /// **Through HTTP** — a read share does not confer deletion.
@@ -351,8 +352,8 @@ async fn deleting_a_file_needs_remove_and_a_read_share_is_not_it() {
     "the read share did not confer `view`, so the case below proves nothing"
   );
 
-  // `DELETE /files/{uuid}` 는 `DeleteFile` 본문을 요구한다 — 본문 없이 보내면 415 라서
-  // 인가 판정에 닿지도 못한다.
+  // `DELETE /files/{uuid}` requires a `DeleteFile` body; sent without one it answers 415 and never
+  // reaches the authorization decision.
   session
     .probe_write(Method::DELETE, &format!("/files/{uuid}"), Some(&json!({ "hard": false })))
     .await
@@ -360,7 +361,7 @@ async fn deleting_a_file_needs_remove_and_a_read_share_is_not_it() {
     .assert_code("E1008");
   DbState::new(&db).assert_exists("files", &format!("uuid = '{uuid}'")).await;
 
-  // 소유자는 지울 수 있다. 이게 없으면 "아무도 못 지운다" 로도 위 단언이 통과한다.
+  // The owner can delete. Without this the assertion above would also pass as "nobody can delete".
   grant_service(&db, &owner, "file", vec!["delete".into()]).await.expect("gate");
   Session::login(mock.server.addr, &owner, "the owner")
     .await
@@ -398,8 +399,8 @@ async fn a_post_is_editable_by_its_author_and_not_by_a_stranger_holding_the_gate
   let stranger_session = Session::login(mock.server.addr, &stranger, "a stranger with the gate").await;
   stranger_session.assert_authenticated().await;
 
-  // 작성자는 부여 없이도 자기 글에 닿는다 — `board_post#author` 가 `board_posts.user_id` 에서
-  // 파생되기 때문이다. 소유권이 별도의 행이면 그 행과 컬럼이 어긋날 수 있다.
+  // The author reaches their own post without a grant, because `board_post#author` derives from
+  // `board_posts.user_id`. Were ownership a separate row, that row and the column could drift apart.
   author_session
     .probe_one(&format!("/board-posts/{post_id}"), &post_id)
     .await
@@ -409,7 +410,7 @@ async fn a_post_is_editable_by_its_author_and_not_by_a_stranger_holding_the_gate
     .await
     .assert(Access::Visible);
 
-  // 게이트를 전부 가진 남은 행에서 막힌다.
+  // Holding every gate, it is stopped at the row.
   stranger_session
     .probe_write(Method::PATCH, &format!("/board-posts/{post_id}"), Some(&json!({ "title": "theirs" })))
     .await
@@ -419,8 +420,8 @@ async fn a_post_is_editable_by_its_author_and_not_by_a_stranger_holding_the_gate
     .assert_absent("board_posts", &format!("id = {post_id} AND title = 'theirs'"))
     .await;
 
-  // 게시판 편집 권한을 주면 열린다. 그룹과의 교집합은 `board#edit` 안에 있으므로 호출자가
-  // 조립하지 않는다.
+  // Giving board edit permission opens it. The intersection with the group lives inside `board#edit`,
+  // so the caller does not assemble it.
   grant_object(&db, &stranger, "board", &board_id.to_string(), vec!["update".into()])
     .await
     .expect("board editor");
@@ -433,7 +434,8 @@ async fn a_post_is_editable_by_its_author_and_not_by_a_stranger_holding_the_gate
     .await
     .assert(Access::Visible);
 
-  // 그리고 그룹 수준 차단은 작성자의 소유권도 뚫지 못한다 — 빼기가 합집합 바깥에 있다.
+  // And even the author's ownership does not get past a group-level block: the subtraction is outside
+  // the union.
   e2e::ap_test_utils::block_object(&db, &author, "board_group", &group_id.to_string())
     .await
     .expect("block at group level");
@@ -470,7 +472,7 @@ async fn a_role_needs_a_row_grant_and_delete_is_its_own_tier() {
   let session = Session::login(mock.server.addr, &caller, "holder of the role gate").await;
   session.assert_authenticated().await;
 
-  // 게이트만으로는 행에 닿지 못한다.
+  // The gates alone do not reach the row.
   session
     .probe_one(&format!("/roles/{}", target.model.id), &target.model.id)
     .await
@@ -478,7 +480,7 @@ async fn a_role_needs_a_row_grant_and_delete_is_its_own_tier() {
     .assert_code("E1008");
   session.probe_list("/roles?limit=200").await.assert_empty();
 
-  // 업데이트 층만 주면 읽기·수정은 열리고 삭제는 열리지 않는다.
+  // Giving only the update layer opens read and update but not delete.
   grant_object_wide(&db, &caller, "role", vec!["read".into(), "update".into()])
     .await
     .expect("object-wide read/update");
@@ -502,7 +504,7 @@ async fn a_role_needs_a_row_grant_and_delete_is_its_own_tier() {
     .assert_code("E1008");
   DbState::new(&db).assert_exists("roles", &format!("id = {}", target.model.id)).await;
 
-  // 삭제 층을 주면 그때 열린다.
+  // Giving the delete layer opens it then.
   grant_object_wide(&db, &caller, "role", vec!["delete".into()])
     .await
     .expect("object-wide delete");
@@ -539,8 +541,8 @@ async fn api_keys_are_scoped_to_their_owner() {
     .await
     .assert(Access::Visible);
 
-  // `ApiKeyListItem` 은 해시가 곧 키라서 `id` 필드가 없다. `ListProbe::assert_exactly` 는
-  // `id` 로 세므로 여기서는 항목 수를 직접 본다 — 세는 대상이 다를 뿐 단언의 성격은 같다.
+  // `ApiKeyListItem` has no `id` field, since the hash is the key. `ListProbe::assert_exactly` counts
+  // by `id`, so here the item count is checked directly: only what is counted differs, not the assertion.
   let count_of = |probe: &ListProbe| -> usize {
     probe.body().get("items").and_then(|items| items.as_array()).map(Vec::len).unwrap_or(0)
   };
@@ -573,18 +575,18 @@ async fn organizations_are_scoped_to_membership_and_management() {
   let session = Session::login(mock.server.addr, &member.user, "a plain member").await;
   session.assert_authenticated().await;
 
-  // 구성원은 자기 조직을 본다(`view = member | manage | …`) — 부여 없이도.
+  // A member sees their own organization (`view = member | manage | …`), with no grant.
   session
     .probe_one(&format!("/organizations/{}", tree.subject), &tree.subject)
     .await
     .assert(Access::Visible);
-  // 다른 가지는 보이지 않는다.
-  // 스코프가 걸러 낸 조직은 404 다(`controller/organization.rs` 가 `ok_or(NoData)` 로 답한다).
+  // Other branches are not visible.
+  // An organization the scope filtered out is a 404 (`controller/organization.rs` answers `ok_or(NoData)`).
   session
     .probe_one(&format!("/organizations/{}", tree.aunt), &tree.aunt)
     .await
     .assert(Access::NotFound);
-  // 그러나 구성원일 뿐이므로 고칠 수는 없다 — 게이트는 통과했으니 거절은 행에서 나온다.
+  // But being only a member, they cannot edit it: the gate passed, so the refusal comes from the row.
   session
     .probe_write(
       Method::PATCH,
@@ -595,7 +597,7 @@ async fn organizations_are_scoped_to_membership_and_management() {
     .assert(Access::Forbidden)
     .assert_code("E1008");
 
-  // 관리자 튜플 하나면 자기 조직과 그 아래 전부에 닿는다.
+  // One manager tuple reaches the own organization and everything below it.
   grant_org_scope(&db, &member.user, tree.subject, "manager").await.expect("manager");
   session
     .probe_write(
@@ -605,7 +607,7 @@ async fn organizations_are_scoped_to_membership_and_management() {
     )
     .await
     .assert(Access::Visible);
-  // 위쪽으로는 여전히 닿지 않는다. R2 는 아래로만 간다.
+  // Upward it still does not reach. R2 goes only down.
   session
     .probe_write(
       Method::PATCH,
@@ -628,9 +630,9 @@ async fn bans_are_scoped_to_their_author_and_to_the_banned_users_managers() {
   let target = Member::create(&db, tree.child).await.expect("the banned user");
   let bystander = TestUser::create(&db).await.expect("an unrelated account");
 
-  // 해제된 처분을 쓴다. 여기서 보려는 것은 `bans` 행을 누가 열람하는가이지 그 처분이 누구를
-  // 잡는가가 아니고, 살아 있는 처분을 두면 이 케이스가 대상 계정의 로그인까지 함께 정하게 된다.
-  // 처분이 누구를 잡는지는 `ban_match` 가 따로 본다.
+  // A lifted ban is used. What this looks at is who may read the `bans` row, not whom the ban catches;
+  // a live ban would make this case decide the target account's login as well.
+  // Whom a ban catches is checked separately by `ban_match`.
   let ban_id = Bans::insert(entity::bans::ActiveModel {
     user_id: Set(Some(target.user.model.id)),
     created_by: Set(Some(author.user.model.id)),
@@ -688,8 +690,8 @@ async fn the_global_resources_open_only_at_the_object_wide_tier() {
   let session = Session::login(mock.server.addr, &caller, "holder of four gates and no rows").await;
   session.assert_authenticated().await;
 
-  // 목록 키가 엔드포인트마다 다르다. `assert_empty()` 는 `id` 만 세므로 `kind` 로 식별되는
-  // 메일 폼에는 아무것도 검사하지 않는다 — 그래서 각 엔드포인트의 실제 키로 센다.
+  // The list key differs per endpoint. `assert_empty()` counts only `id`, so it checks nothing for mail
+  // forms, which are identified by `kind`; hence each endpoint is counted by its real key.
   for (path, key) in [("/access-logs", "id"), ("/mail-forms", "kind"), ("/membership-plans", "id")] {
     let listed = session.probe_list(&format!("{path}?limit=200")).await;
     assert_listed(&listed, key, &[], &format!("{path} for a caller holding the gate alone"));
@@ -701,8 +703,8 @@ async fn the_global_resources_open_only_at_the_object_wide_tier() {
       .expect("object-wide");
   }
 
-  // 메일 폼은 시드해 두었으므로 열렸는지 셀 수 있다. 나머지 둘은 목록이 비어 있을 수 있어
-  // 200 을 확인하는 것으로 충분하다 — 비어 있는 것과 거절된 것을 harness 가 구분한다.
+  // Mail forms were seeded, so whether they opened can be counted. The other two lists may be empty, so
+  // checking for 200 is enough: the harness tells an empty list from a refusal.
   let forms = session.probe_list("/mail-forms?limit=200").await;
   assert!(
     !ids_of(&forms, "kind").is_empty(),
@@ -749,8 +751,8 @@ async fn deleting_a_board_file_is_authorized_through_its_post() {
 
   let body = json!({ "postId": post_id, "fileUuid": file_uuid, "hard": false });
 
-  // 게이트를 전부 가졌는데도 행에서 막힌다. E1008 이어야 하고, E1009 면 게이트가 막은 것이라
-  // 이 케이스는 아무것도 증명하지 않는다.
+  // Holding every gate, it is still stopped at the row. It must be E1008; E1009 would mean the gate
+  // stopped it, and this case would prove nothing.
   session
     .probe_write(Method::DELETE, "/board-files", Some(&body))
     .await
@@ -760,9 +762,9 @@ async fn deleting_a_board_file_is_authorized_through_its_post() {
     .assert_exists("board_files", &format!("file_uuid = '{file_uuid}'"))
     .await;
 
-  // 긍정 절반은 글 작성자가 수행한다. `board_file#remove = post->edit | file->remove` 이고,
-  // `BoardFileService::delete` 는 원본 파일까지 지우므로 `file#remove` 도 필요하다 — 그 둘을
-  // 함께 가진 사람은 작성자뿐이다. 이게 없으면 "아무도 못 지운다" 로도 위 단언이 통과한다.
+  // The positive half is done by the post's author. `board_file#remove = post->edit | file->remove`,
+  // and `BoardFileService::delete` also deletes the original file, so `file#remove` is needed too;
+  // only the author holds both. Without this the assertion above would also pass as "nobody can delete".
   grant_service(&db, &author, "board_file", vec!["delete".into()]).await.expect("gate");
   grant_service(&db, &author, "file", vec!["delete".into()]).await.expect("file gate");
   Session::login(mock.server.addr, &author, "the post's author")
@@ -805,16 +807,16 @@ async fn board_topics_follow_their_board_and_groups_carry_their_children() {
   session.probe_list("/board-topics?limit=200").await.assert_empty();
   session.probe_list("/boards?limit=200").await.assert_empty();
 
-  // 그룹만 열어도 게시판은 열리지 않는다 — `board#view` 의 그룹 갈래는 교집합이기 때문이다
-  // (`group->view & viewer_or_edit_here`). 이 AND 가 합집합으로 느슨해지지 않았다는 것을
-  // 여기서 확인한다.
+  // Opening only the group does not open the board, because the group branch of `board#view` is an
+  // intersection (`group->view & viewer_or_edit_here`). This confirms the AND has not loosened into
+  // a union.
   grant_object(&db, &caller, "board_group", &group_id.to_string(), vec!["read".into()])
     .await
     .expect("group viewer");
   session.probe_list("/boards?limit=200").await.assert_empty();
   session.probe_list("/board-topics?limit=200").await.assert_empty();
 
-  // 게시판 자체를 열면 그 아래 토픽이 따라 열린다(`board_topic#view = board->view`).
+  // Opening the board itself opens the topics under it (`board_topic#view = board->view`).
   grant_object(&db, &caller, "board", &board_id.to_string(), vec!["read".into()])
     .await
     .expect("board viewer");
@@ -857,7 +859,7 @@ async fn the_role_form_round_trips_and_the_grant_reaches_the_roles_members() {
     .assert(Access::Visible);
   let role_id = created.body()["id"].as_i64().expect("the form must create a role") as i32;
 
-  // 읽어 오는 모양이 넣은 것과 같다.
+  // The shape read back is the same as what went in.
   let read = session.probe_one(&format!("/roles/{role_id}"), &role_id).await.assert(Access::Visible);
   let policies = read.body()["accessPolicies"].as_array().cloned().unwrap_or_default();
   let entry = policies
@@ -875,7 +877,7 @@ async fn the_role_form_round_trips_and_the_grant_reaches_the_roles_members() {
   actions.sort_unstable();
   assert_eq!(actions, vec!["delete", "read"]);
 
-  // 그리고 그 역할의 구성원이 실제로 그 능력을 받는다.
+  // And the members of that role really receive the capability.
   let member = TestUser::create_in_role(&db, role_id).await.expect("a member of the role");
   let member_session = Session::login(mock.server.addr, &member, "a member of the role").await;
   let payload = member_session.probe_one("/me/access-policies", &"policies").await;
@@ -889,7 +891,7 @@ async fn the_role_form_round_trips_and_the_grant_reaches_the_roles_members() {
   );
   member_session.probe_list("/bans?limit=200").await.assert_empty();
 
-  // 객체 층은 더 이상 이 응답에 실리지 않는다 — 서버가 그 표를 보지 않기 때문이다.
+  // The object layer is no longer carried in this response, because the server does not read that table.
   assert!(
     received
       .iter()
@@ -898,8 +900,8 @@ async fn the_role_form_round_trips_and_the_grant_reaches_the_roles_members() {
     payload.body()
   );
 
-  // 역할을 지우면 그 역할 앞으로 남은 부여도 사라진다. 구성원이 있는 역할은 `users.role_id` 가
-  // NOT NULL 이라 애초에 지워지지 않으므로, 이 절반은 구성원 없는 두 번째 역할로 확인한다.
+  // Deleting a role also removes the grants left on it. A role with members cannot be deleted in the
+  // first place, since `users.role_id` is NOT NULL, so this half is checked with a second, memberless role.
   let disposable = session
     .probe_write(
       Method::POST,

@@ -26,7 +26,8 @@ use crate::authz::subject::SubjectSet;
 use crate::util::filter::ConditionQuery;
 use crate::util::pagination::Pagination;
 
-/// 이 서비스가 판정하는 정의(`schema.sz`의 `namespace user_invitation service = user_invitation`).
+/// The definition this service decides on (`namespace user_invitation service = user_invitation` in
+/// `schema.sz`).
 const RESOURCE: &str = "user_invitation";
 
 pub struct UserInvitationService<S: SumidaState> {
@@ -39,14 +40,14 @@ impl<S: SumidaState> UserInvitationService<S> {
     Self { state, session }
   }
 
-  /// 호출자의 인가 주체 집합. 보안 API 키는 키 자신이 곧 정체성이라 소유자의
-  /// user/role/organization 으로 펼쳐지지 않는다.
+  /// The caller's set of authorization subjects. A secure API key is its own identity, so it does not
+  /// expand into its owner's user/role/organization.
   fn subject(&self) -> SubjectSet {
     SubjectSet::of(&self.session)
   }
 
-  /// 행 스코프는 `user_invitation#view` 술어 하나 — 초대받은 사람을 볼 수 있는 사람이 곧 그
-  /// 초대를 볼 수 있는 사람이다(`invitee->view`).
+  /// The row scope is the one `user_invitation#view` predicate: whoever can see the invitee can see
+  /// the invitation (`invitee->view`).
   fn select(&self, query: Select<UserInvitations>) -> Result<Select<UserInvitations>, SumidaError> {
     Ok(Authz::filter(RESOURCE, "view", &self.subject(), query)?)
   }

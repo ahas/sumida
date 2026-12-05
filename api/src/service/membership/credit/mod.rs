@@ -160,8 +160,8 @@ impl<S: SumidaState> CreditService<S> {
     Self { state, session }
   }
 
-  /// 호출자의 인가 주체 집합. 보안 API 키는 키 자신이 곧 정체성이라 소유자의
-  /// user/role/organization 으로 펼쳐지지 않는다.
+  /// The caller's set of authorization subjects. A secure API key is its own identity, so it does not
+  /// expand into its owner's user/role/organization.
   fn subject(&self) -> SubjectSet {
     SubjectSet::of(&self.session)
   }
@@ -192,11 +192,11 @@ impl<S: SumidaState> CreditService<S> {
     }
   }
 
-  /// Use = consume/read balance. 최상위 관리자 / 본인 / `organization#view_credit` 보유자.
+  /// Use = consume/read balance. Top administrator / self / holders of `organization#view_credit`.
   ///
-  /// "같은 조직 구성원이면 통과" 는 여기서 분기로 다루지 않는다. 규칙 안에 있다 —
-  /// `view_credit = credit_viewer^ | edit_credit | member` 의 `member` 갈래가 그것이고,
-  /// 그래서 목록·단건 어느 쪽에서 물어도 같은 답이 나온다.
+  /// "Members of the same organization pass" is not handled as a branch here. It lives in the rules:
+  /// the `member` branch of `view_credit = credit_viewer^ | edit_credit | member` is it, so list and
+  /// single reads give the same answer.
   pub async fn authorize_use<C: ConnectionTrait>(
     &self,
     owner_kind: &OwnerKind,

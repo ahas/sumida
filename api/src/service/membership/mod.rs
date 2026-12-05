@@ -129,17 +129,17 @@ pub async fn recipient_emails<C: ConnectionTrait>(
 
 /// Emails of the users who manage organization `org_id`'s membership.
 ///
-/// 관계 자체를 되짚어 읽고(`subjects_with`) 주체를 사용자 id 로 펼친다(`expand_to_user_ids`).
-/// 주체 문자열을 여기서 손으로 파싱하면 아는 접두사만 통과시키게 되고, 모르는 종류의 수신자는
-/// 아무 말 없이 사라진다 — 부여는 받았는데 알림만 못 받는 상태가 된다.
+/// Reads the relations back themselves (`subjects_with`) and expands the subjects into user ids
+/// (`expand_to_user_ids`). Parsing subject strings by hand here would let only known prefixes through,
+/// and a recipient of an unknown kind would vanish without a word: granted, yet never notified.
 pub async fn org_manager_emails<C: ConnectionTrait>(
   org_id: i32,
   db: &C,
 ) -> Result<Vec<String>, SumidaError> {
   use std::collections::HashSet;
 
-  // 세 관계는 `organization` 의 `scope subscription` / `credit_manager` / 총괄 `manager` 다.
-  // 조직의 멤버십을 관리한다는 것이 이 셋 중 하나를 쥐고 있다는 뜻이다.
+  // The three relations are `organization`'s `scope subscription` / `credit_manager` / overall `manager`.
+  // Managing an organization's membership means holding one of these three.
   let grants = Authz::subjects_with(
     "organization",
     &org_id.to_string(),

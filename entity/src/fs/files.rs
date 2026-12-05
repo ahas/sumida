@@ -15,8 +15,9 @@ pub enum FileStatus {
   Error,
 }
 
-/// 목록 필터가 `?status=active,archived` 처럼 값을 나열해 올 때 조각 하나하나를 이 구현이 읽는다.
-/// 모르는 값은 여기서 거절되어 400 이 된다 — 조용히 버리면 걸리지 않은 필터가 걸린 것처럼 보인다.
+/// When a list filter brings a list of values like `?status=active,archived`, this implementation reads
+/// each piece. An unknown value is refused here and becomes a 400: dropped silently, an unapplied
+/// filter would look applied.
 impl std::str::FromStr for FileStatus {
   type Err = DbErr;
 

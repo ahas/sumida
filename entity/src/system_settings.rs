@@ -4,7 +4,8 @@ use sea_orm::IntoActiveModel;
 use sea_orm::entity::prelude::*;
 use serde::{Deserialize, Serialize};
 
-/// sumida 자신이 소유하는 설정 키. 인증 정책(로그인 실패 잠금)은 기반 층의 관심사이므로 여기 산다.
+/// Setting keys sumida itself owns. The authentication policy (failed-login lockout) is a base-layer
+/// concern, so it lives here.
 pub mod keys {
   pub const SECURITY_BAN_ENABLED: &str = "security.ban.enabled";
   pub const SECURITY_BAN_MAX_FAILED_ATTEMPTS: &str = "security.ban.max_failed_attempts";
@@ -13,11 +14,11 @@ pub mod keys {
   pub const SECURITY_BAN_TARGET: &str = "security.ban.target";
 }
 
-/// 시스템 설정(운영 설정 key-value) — 공용 feature `system-settings`.
+/// System settings (operational key-value settings): the shared `system-settings` feature.
 ///
-/// key-value 운영 설정 저장소. 이 엔티티는 스키마·접근 헬퍼와 함께 sumida 자신이 쓰는 키 상수
-/// (`keys` 모듈)만 소유한다. 그 위에 선 서비스의 키 상수는 각 소비자 크레이트가 자체 `keys`
-/// 모듈로 소유하고, 어느 쪽도 상대의 키 목록을 알지 않는다.
+/// The key-value store of operational settings. This entity owns the schema and access helpers and only
+/// the key constants sumida itself uses (the `keys` module). The key constants of services built on top
+/// are owned by each consumer crate in its own `keys` module, and neither side knows the other's keys.
 #[derive(Debug, Clone, PartialEq, Eq, EnumIter, Serialize, Deserialize, DeriveActiveEnum)]
 #[sea_orm(rs_type = "String", db_type = "Enum", enum_name = "system_setting_data_type_enum")]
 pub enum SystemSettingDataType {
@@ -56,7 +57,8 @@ pub struct Model {
   #[sea_orm(column_type = "JsonBinary", nullable)]
   pub max:         Option<Json>,
   pub is_editable: bool,
-  /// 설정이 속한 갈래 — auth·execution·retention·storage·general. 선언하지 않은 행은 general.
+  /// The group a setting belongs to: auth, execution, retention, storage, general. A row that declares
+  /// none is general.
   pub category:    String,
   pub updated_at:  DateTimeUtc,
   pub updated_by:  Option<i32>,
@@ -98,7 +100,7 @@ impl Entity {
     Ok(Self::find_by_id(key).one(db).await?.and_then(|m| m.value.as_str().map(String::from)))
   }
 
-  /// JSON 값을 그대로 반환. caller 가 자료형을 알고 있는 경우 사용.
+  /// Returns the JSON value as is. For a caller that knows the data type.
   pub async fn get_raw<C>(key: &str, db: &'_ C) -> Result<Option<Json>, SumidaError>
   where
     C: ConnectionTrait,
@@ -106,7 +108,7 @@ impl Entity {
     Ok(Self::find_by_id(key).one(db).await?.map(|m| m.value))
   }
 
-  /// 값을 갱신. `data_type` 정합성 검증은 service 계층에서 수행한다.
+  /// Updates the value. The `data_type` consistency check is done in the service layer.
   pub async fn set_value<C>(
     key: &str,
     value: Json,
@@ -130,9 +132,9 @@ impl Entity {
     Ok(())
   }
 
-  /// 없으면 생성(자동등록 기본 메타), 있으면 갱신 — 멱등. `set_value` 는 update-only(신규 key 는
-  /// NoData)라, 스테이지별 외부 작업 id 처럼 서버가 런타임에 새로 등록하는 설정은 이걸 쓴다
-  /// (새 스테이지 추가 시 setting 행이 없어 set_value 가 실패하던 문제).
+  /// Creates it if missing (with default auto-registered metadata), updates it if present: idempotent.
+  /// `set_value` is update-only (a new key is NoData), so a setting the server registers at runtime,
+  /// such as a per-stage external job id, uses this (a new stage has no setting row for set_value).
   pub async fn upsert_value<C>(
     key: &str,
     value: Json,
@@ -144,8 +146,9 @@ impl Entity {
   where
     C: ConnectionTrait,
   {
-    // 자동관리 setting(스테이지별 자동 등록 키 등)은 is_editable 체크를 우회해 서버가 직접 갱신한다
-    // — set_value 는 is_editable=false 를 거부하는데(사용자 편집 금지), 서버 자동 재등록은 허용해야 한다.
+    // An auto-managed setting (such as a per-stage auto-registered key) bypasses the is_editable check
+    // and is updated by the server directly: set_value refuses is_editable=false (no user edits), but the
+    // server's automatic re-registration must be allowed.
     if let Some(existing) = Self::find_by_id(key).one(db).await? {
       let mut active = existing.into_active_model();
       active.value = Set(value);
@@ -163,7 +166,7 @@ impl Entity {
       min:         Set(None),
       max:         Set(None),
       is_editable: Set(false),
-      // 자동등록 setting 은 갈래를 선언하지 않는다 — 컬럼 기본값(general)이 붙는다.
+      // An auto-registered setting declares no group, so the column default (general) applies.
       category:    NotSet,
       updated_at:  Set(chrono::Utc::now()),
       updated_by:  Set(updated_by),

@@ -194,7 +194,7 @@ pub async fn find_orphan_files<C: ConnectionTrait>(
 }
 
 /// Defensive re-check used by the reaper: is the file attached to any post right now?
-/// board 기능이 꺼지면 board_files 정션이 없으므로 항상 미첨부(false)다.
+/// With the board feature off there is no board_files junction, so this is always unattached (false).
 #[cfg(feature = "board")]
 pub async fn is_attached<C: ConnectionTrait>(file_uuid: Uuid, db: &C) -> Result<bool, SumidaError> {
   let count = BoardFiles::find()

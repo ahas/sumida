@@ -129,8 +129,8 @@ impl<K: Copy + Eq + Hash + Into<ObjectKey>> RowAdmission<K> {
 mod tests {
   use super::*;
 
-  /// 상한에 닿아도 memo 는 비워지지 않는다. 오래된 판정 하나만 빠지고 나머지는 남는다 —
-  /// 통째로 비우면 상한을 넘긴 피드가 이후 매 이벤트마다 판정을 다시 하게 된다.
+  /// Reaching the cap does not empty the memo. Only the oldest decision drops out and the rest stay;
+  /// emptying it whole would make a feed past the cap decide again on every later event.
   #[test]
   fn a_full_memo_drops_its_oldest_verdict_and_keeps_the_rest() {
     const CAP: usize = 4;
@@ -141,12 +141,12 @@ mod tests {
     }
 
     assert_eq!(admission.memo.len(), CAP);
-    assert!(!admission.memo.contains_key(&0), "가장 오래된 판정이 빠진다");
-    assert!(admission.memo.contains_key(&1), "그 다음 판정은 남는다");
-    assert!(admission.memo.contains_key(&(CAP as i32)), "방금 넣은 판정은 남는다");
+    assert!(!admission.memo.contains_key(&0), "the oldest decision drops out");
+    assert!(admission.memo.contains_key(&1), "the next decision stays");
+    assert!(admission.memo.contains_key(&(CAP as i32)), "the decision just added stays");
   }
 
-  /// 상한이 없으면 아무것도 버리지 않는다 — 닿을 수 있는 행이 정해진 구독의 기본값이다.
+  /// With no cap nothing is dropped: the default for a subscription whose reachable rows are fixed.
   #[test]
   fn an_unbounded_memo_keeps_everything() {
     let mut admission = RowAdmission::<i32>::new("thing", "view", StreamScope::All);

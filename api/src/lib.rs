@@ -4,7 +4,7 @@ pub mod authz;
 pub mod capability;
 pub mod controller;
 pub mod layer;
-/// 이 빌드가 세우는 라우트를 서술한 문서 조각. 소비자가 자기 문서에 합쳐 쓴다.
+/// The doc fragment describing the routes this build sets up. A consumer merges it into its own docs.
 #[cfg(feature = "openapi")]
 pub mod openapi;
 pub mod service;
@@ -31,21 +31,21 @@ impl<'a, StateT> Sumida<'a, StateT>
 where
   StateT: SumidaState,
 {
-  /// 라우터를 만들면서 이 제품의 권한 규칙을 등록한다.
+  /// Registers this product's permission rules while building the router.
   ///
-  /// sumida 는 자기 규칙만 싣는다. 제품 규칙이 무엇인지는 제품이 말해야 하고, 그 말을 하는
-  /// 자리가 여기다 — 모든 제품이 반드시 부르는 유일한 호출이라, 빠뜨리면 컴파일이 안 된다.
-  /// 자기 규칙이 없는 제품은 `&[]` 를 넘긴다("없다"와 "잊었다"가 같아 보이면 안 된다).
+  /// sumida carries only its own rules. What the product's rules are is for the product to say, and
+  /// this is where it says it: the one call every product must make, so leaving it out does not
+  /// compile. A product with no rules of its own passes `&[]` ("none" must not look like "forgot").
   ///
-  /// 등록은 레지스트리를 **처음 읽기 전**이어야 한다. 부팅 검증이 라우터 구성보다 먼저 도는
-  /// 배선이라면 `Authz::install_rules` 를 그 위에서 한 번 더 부른다 — 같은 슬라이스로 여러 번
-  /// 부르는 것은 오류가 아니다.
+  /// Registration must come **before the registry is first read**. Where the wiring runs boot
+  /// validation before the router is built, call `Authz::install_rules` once more ahead of it;
+  /// calling it several times with the same slice is not an error.
   ///
   /// # Panics
   ///
-  /// 이미 다른 규칙 집합이 등록돼 있거나 레지스트리를 이미 읽은 뒤라면 패닉이다. 둘 다 "이
-  /// 프로세스가 어떤 규칙으로 판정하는지가 호출 순서에 달려 있다"는 뜻이고, 그건 배선 실수이지
-  /// 런타임 상태가 아니다 — `set_state` 를 빠뜨렸을 때와 같은 성질의 실패다.
+  /// Panics if another rule set is already registered or the registry has already been read. Both
+  /// mean "which rules this process decides by depends on call order", which is a wiring mistake,
+  /// not a runtime state: the same kind of failure as leaving out `set_state`.
   pub fn new(rules: &'static [authz::registry::RuleFile]) -> Self {
     if let Err(error) = authz::Authz::install_rules(rules) {
       panic!("[SumidaRouter]: {error}");
@@ -115,7 +115,7 @@ where
     #[cfg(feature = "board")]
     let board_files_controller = BoardFileController::<StateT>::new();
 
-    // 코어(항상 마운트) + 능력 조회 엔드포인트.
+    // Core (always mounted) plus the capability lookup endpoint.
     #[allow(unused_mut)]
     let mut router = Router::new()
       .route("/capabilities", axum::routing::get(capabilities_handler))
@@ -177,10 +177,10 @@ where
   }
 }
 
-/// 이 빌드에 켜진 능력 목록. 클라이언트가 기능별 UI를 게이팅하는 데 쓴다.
+/// The capabilities enabled in this build. Clients use it to gate per-feature UI.
 async fn capabilities_handler() -> axum::Json<Vec<&'static Capability>> {
   axum::Json(capability::enabled())
 }
 
-// `Default` 는 일부러 두지 않는다. 그것이 있으면 `Sumida::default()` 로 규칙 등록을 건너뛸 수
-// 있고, 그 순간 "제품이 규칙 등록을 잊으면 컴파일이 안 된다"가 성립하지 않는다.
+// `Default` is left out on purpose. With it, `Sumida::default()` could skip rule registration, and
+// "a product that forgets to register its rules does not compile" would no longer hold.

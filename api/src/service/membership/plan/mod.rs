@@ -26,7 +26,8 @@ use crate::authz::subject::SubjectSet;
 use crate::util::filter::ConditionQuery;
 use crate::util::pagination::Pagination;
 
-/// 이 서비스가 판정하는 정의(`schema.sz`의 `namespace membership_plan service = membership_plan`).
+/// The definition this service decides on (`namespace membership_plan service = membership_plan` in
+/// `schema.sz`).
 const RESOURCE: &str = "membership_plan";
 
 pub struct PlanService<S: SumidaState> {
@@ -39,14 +40,14 @@ impl<S: SumidaState> PlanService<S> {
     Self { state, session }
   }
 
-  /// 호출자의 인가 주체 집합. 보안 API 키는 키 자신이 곧 정체성이라 소유자의
-  /// user/role/organization 으로 펼쳐지지 않는다.
+  /// The caller's set of authorization subjects. A secure API key is its own identity, so it does not
+  /// expand into its owner's user/role/organization.
   fn subject(&self) -> SubjectSet {
     SubjectSet::of(&self.session)
   }
 
-  /// 요금제는 전역 설정이다 — `membership_plan#view` 는
-  /// `service:membership_plan->operate_read` 하나로만 열린다.
+  /// A plan is a global setting: `membership_plan#view` opens only through
+  /// `service:membership_plan->operate_read`.
   fn select(&self, query: Select<MembershipPlans>) -> Result<Select<MembershipPlans>, SumidaError> {
     Ok(Authz::filter(RESOURCE, "view", &self.subject(), query)?)
   }

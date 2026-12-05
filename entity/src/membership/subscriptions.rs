@@ -37,7 +37,7 @@ pub struct Model {
   /// and extends the period; on charge failure the subscription goes `past_due`.
   #[sea_orm(default_value = false)]
   pub auto_renew: bool,
-  /// PG billing key (정기결제) used by auto-renew. Required for `auto_renew`.
+  /// PG billing key used by auto-renew. Required for `auto_renew`.
   #[sea_orm(nullable)]
   pub billing_key: Option<String>,
   /// Number of failed renewal-charge retries in the current dunning cycle.

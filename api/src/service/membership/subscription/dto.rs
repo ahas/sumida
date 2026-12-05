@@ -140,7 +140,7 @@ pub struct CreateSubscription {
   /// Opt the new subscription into auto-renewal (requires `billing_key`).
   #[serde(default)]
   pub auto_renew:      bool,
-  /// PG billing key (정기결제) stored for auto-renewal.
+  /// PG billing key stored for auto-renewal.
   #[serde(default)]
   pub billing_key:     Option<String>,
   /// Optional discount coupon(s) applied to the first period's recorded amount (parity with the paid

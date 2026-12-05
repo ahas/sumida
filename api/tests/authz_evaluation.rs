@@ -702,8 +702,8 @@ async fn the_object_tier_answers_per_converted_call_site() {
   .await
   .expect("file");
 
-  // 세 층을 각기 다른 사람에게 준다: 행 하나(`board#viewer`), 라우트 게이트(`service:board#read`),
-  // 객체 전역(`service:file#op_read`).
+  // Give the three layers to three different people: one row (`board#viewer`), a route gate
+  // (`service:board#read`) and object-wide (`service:file#op_read`).
   grant(&db, "board", &board_id.to_string(), "viewer", &holder).await;
   grant(&db, "service", "board", "read", &gated).await;
   grant(&db, "service", "file", "op_read", &operator).await;
@@ -718,8 +718,8 @@ async fn the_object_tier_answers_per_converted_call_site() {
   };
 
   let cases = vec![
-    // (1)(2) 는 서로를 지탱한다. (1) 만 있으면 "전부 통과" 로도 통과하고, (2) 만 있으면
-    // "전부 차단" 으로도 통과한다.
+    // (1) and (2) hold each other up. With (1) alone, "everything passes" would also pass; with (2)
+    // alone, "everything is blocked" would.
     Case::new(
       "a per-row grant on a board reaches that board",
       true,
@@ -730,19 +730,20 @@ async fn the_object_tier_answers_per_converted_call_site() {
       false,
       views("board", board_id.to_string(), &nobody).await,
     ),
-    // (3) 두 층이 갈라지는 자리. 라우트 게이트 부여는 행 검사에 닿지 않는다.
+    // (3) Where the two layers part. A route gate grant does not reach the row check.
     Case::new(
       "a route-gate grant does not reach a row",
       false,
       views("board", board_id.to_string(), &gated).await,
     ),
-    // (4) 객체 전역 층 — `file` 처럼 정의가 `service:<ns>->operate_read` 를 품은 쪽에서만 성립한다.
+    // (4) The object-wide layer holds only where the definition, like `file`, includes
+    // `service:<ns>->operate_read`.
     Case::new(
       "an object-wide grant on `file` reaches somebody else's file",
       true,
       views("file", file_uuid.to_string(), &operator).await,
     ),
-    // (5) 소유권은 열에서 파생된다. 부여할 것도, 작성 때 심어 둘 행도 없다.
+    // (5) Ownership derives from the column. Nothing to grant, and no row to plant at write time.
     Case::new(
       "the author of a post reaches it with no grant at all",
       true,
@@ -755,8 +756,8 @@ async fn the_object_tier_answers_per_converted_call_site() {
       views("file", file_uuid.to_string(), &author).await,
     )
     .noting("the same shape for `file#owner` over `files.user_id`"),
-    // (6) `board` 에는 객체 전역 읽기의 대응물이 **없다**. 규칙 쪽 결정이므로 호출 자리에서 임의로
-    // 메우지 않는다. `operator` 는 위에서 `file` 에만 받았으므로 `board` 에는 아무것도 없다.
+    // (6) `board` has **no** counterpart to object-wide read. That is a decision of the rules, so the
+    // call site does not fill it in. `operator` received only `file` above, so it has nothing on `board`.
     Case::new(
       "an object-wide read grant on `board` has no equivalent",
       false,

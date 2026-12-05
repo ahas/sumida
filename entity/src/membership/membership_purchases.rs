@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{OwnerKind, PlanKind, PurchaseStatus};
 
-/// Canonical record of a purchase event ("무엇을 결제/구독했는지"). Subscriptions
+/// Canonical record of a purchase event (what was paid for or subscribed to). Subscriptions
 /// and credit grants reference this via `reference_code` (= this row's `code`).
 #[derive(Clone, Debug, PartialEq, DeriveEntityModel, Serialize, Deserialize)]
 #[sea_orm(table_name = "membership_purchases")]

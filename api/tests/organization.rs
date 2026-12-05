@@ -156,10 +156,10 @@ async fn test_organization_admin_bypass_comprehensive() {
   test_suite.test_admin_bypass(&mock, target_org.model.id).await;
 }
 
-// 여기서 다루는 정의에는 개별 차단이 없다. 차단은 규칙의 성질이고, 그것을 표현하는 `blocked`
-// 관계는 게시판 계열 세 정의(`board_group`/`board`/`board_post`)만 선언한다. 차단할 방법이
-// 없는 정의에 차단 테스트를 두면 있는 척하는 테스트가 된다.
-// 차단 우선순위 자체는 `api/tests/board.rs::test_board_block_precedence_comprehensive` 가 든다.
+// The definitions covered here have no per-object block. Blocking is a property of the rules, and the
+// `blocked` relation expressing it is declared only by the three board definitions
+// (`board_group`/`board`/`board_post`). A block test on a definition that cannot block would only pretend.
+// Block precedence itself is held by `api/tests/board.rs::test_board_block_precedence_comprehensive`.
 
 #[tokio::test]
 async fn test_organization_wildcard_action_permissions() {

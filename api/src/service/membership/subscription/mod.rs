@@ -79,28 +79,30 @@ impl<S: SumidaState> SubscriptionService<S> {
     }
   }
 
-  /// 호출자의 인가 주체 집합. 보안 API 키는 키 자신이 곧 정체성이라 소유자의
-  /// user/role/organization 으로 펼쳐지지 않는다.
+  /// The caller's set of authorization subjects. A secure API key is its own identity, so it does not
+  /// expand into its owner's user/role/organization.
   fn subject(&self) -> SubjectSet {
     SubjectSet::of(&self.session)
   }
 
   // ---- authorization & scoping ----
 
-  /// Restrict a list/query to subscriptions the caller may see: 최상위 관리자 → 전체;
-  /// 그 밖에는 본인 개인 구독 + 자기 조직 + `organization#view_subscription` 이 닿는 조직.
+  /// Restrict a list/query to subscriptions the caller may see: top administrator → all;
+  /// otherwise own personal subscriptions + own organization + organizations
+  /// `organization#view_subscription` reaches.
   ///
-  /// 단건 판정(`authorize`)과 목록 판정이 같은 재작성 트리에서 생성된다. 둘을 따로 구현하면
-  /// 하나는 통과하고 다른 하나는 막는 어긋남이 구조적으로 가능해진다. 조직 id 목록도 Rust 로
-  /// 실체화하지 않고 문장 안에 서브쿼리로 남으므로 페이지네이션이 깨지지 않는다.
+  /// The single decision (`authorize`) and the list decision come from the same rewrite tree. Built
+  /// separately, one could pass while the other refuses, a mismatch made structurally possible. The
+  /// organization id list is not materialized in Rust either but stays a subquery in the statement,
+  /// so pagination does not break.
   async fn scope<C: ConnectionTrait>(
     &self,
     query: Select<Subscriptions>,
     db: &C,
   ) -> Result<Select<Subscriptions>, SumidaError> {
-    // `organization` 의 구독 층에는 `platform:root->superuser` 갈래가 없다(`schema.sz`의
-    // `scope subscription`). 최상위 관리자의 전량 열람은 그래서 여기 남되, 세션의 `is_admin`
-    // 필드를 직접 읽지 않고 규칙에 묻는다.
+    // `organization`'s subscription layer has no `platform:root->superuser` branch (`scope
+    // subscription` in `schema.sz`). So the top administrator's read-everything stays here, but asks
+    // the rules rather than reading the session's `is_admin` field directly.
     if Authz::is_superuser(&self.subject(), db).await? {
       return Ok(query);
     }
@@ -120,8 +122,8 @@ impl<S: SumidaState> SubscriptionService<S> {
               .add(Column::OwnerKind.eq(OwnerKind::Personal))
               .add(Column::OwnerId.eq(self.session.profile.id)),
           )
-          // 자기 조직은 `authorize` 의 "read + 자기 조직" 단축로와 짝을 이룬다. 규칙 쪽
-          // `view_subscription` 에는 `member` 갈래가 없으므로 여기서 명시한다.
+          // The own organization pairs with `authorize`'s "read + own organization" shortcut. The
+          // rules' `view_subscription` has no `member` branch, so it is stated here.
           .add(
             Condition::all()
               .add(Column::OwnerKind.eq(OwnerKind::Organization))
@@ -153,8 +155,8 @@ impl<S: SumidaState> SubscriptionService<S> {
         Ok(())
       }
       OwnerKind::Organization => {
-        // 목록(`scope`)과 같은 재작성 트리에서 나온 판정이다 — 조상 조직의 부여가 하위 조직에
-        // 닿는 것은 `subscription_*^` / `manager^` 닫힘이 맡는다.
+        // A decision from the same rewrite tree as the list (`scope`): the `subscription_*^` /
+        // `manager^` closures carry an ancestor organization's grant down to its sub-organizations.
         let permission = if action == "read" { "view_subscription" } else { "manage_subscription" };
         Authz::try_check("organization", owner_id, permission, &self.subject(), db).await
       }

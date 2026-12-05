@@ -298,8 +298,8 @@ impl<S: SumidaState> ApiController<S> for SubscriptionController<S> {
   fn router(self, state: &S) -> Router<S> {
     // Authorization is enforced inside the service (owner / org-admin via ReBAC),
     // so the route layer only requires an authenticated user.
-    // 서술은 목록과 같은 게이트를 받아야 하고, 이 목록이 서 있는 것은 아래 `user_guard!` 하나뿐
-    // 이므로 게이트를 스스로 달지 않는 라우트를 그 안에 합친다.
+    // The description must take the same gate as the list, and this list stands only on the
+    // `user_guard!` below, so the route that sets no gate of its own is merged inside it.
     Router::new()
       .merge(filter_descriptor_route::<S, SubscriptionFilter>())
       .route("/", routing::get(list::<S>))

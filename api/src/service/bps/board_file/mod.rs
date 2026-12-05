@@ -28,7 +28,7 @@ use crate::util::file_validation::FileValidator;
 use crate::util::filter::ConditionQuery;
 use crate::util::pagination::Pagination;
 
-/// 이 서비스가 판정하는 정의(`schema.sz`의 `namespace board_file service = board_file`).
+/// The definition this service decides on (`namespace board_file service = board_file` in `schema.sz`).
 const RESOURCE: &str = "board_file";
 
 pub struct BoardFileService<S: SumidaState> {
@@ -41,15 +41,16 @@ impl<S: SumidaState> BoardFileService<S> {
     Self { state, session }
   }
 
-  /// 호출자의 인가 주체 집합. 보안 API 키는 키 자신이 곧 정체성이라 소유자의
-  /// user/role/organization 으로 펼쳐지지 않는다.
+  /// The caller's set of authorization subjects. A secure API key is its own identity, so it does not
+  /// expand into its owner's user/role/organization.
   fn subject(&self) -> SubjectSet {
     SubjectSet::of(&self.session)
   }
 
-  /// 행 스코프는 `board_file#view` 술어 하나 — 첨부는 자기 글(`post->view`)이나 원본
-  /// 파일(`file->view`) 중 하나로 열린다. 첨부의 객체는 `board_files.file_uuid` 이지 글 id 가
-  /// 아니다. 글 id 로 잡으면 한 글에 달린 첨부 전체가 한 객체로 뭉뚱그려진다.
+  /// The row scope is the one `board_file#view` predicate: an attachment opens through either its post
+  /// (`post->view`) or its original file (`file->view`). An attachment's object is
+  /// `board_files.file_uuid`, not the post id; keyed by post id, all attachments of one post would
+  /// lump together into one object.
   fn select(&self, query: Select<BoardFiles>) -> Result<Select<BoardFiles>, SumidaError> {
     Ok(Authz::filter(RESOURCE, "view", &self.subject(), query)?)
   }
@@ -150,8 +151,9 @@ impl<S: SumidaState> BoardFileService<S> {
 
     // Row-level permission check: reject if there is no delete permission for that post's attachment.
     // Without this check, board_file:delete permission alone would let one delete any post's attachment (and the original file).
-    // `board_files` 의 기본 키는 `file_uuid` 하나이고 정의도 그 열을 키로 삼는다. 아래 DELETE 가
-    // 드는 `post_id` 는 지울 행을 좁힐 뿐, 인가의 객체는 아니다.
+    // `board_files`'s primary key is `file_uuid` alone, and the definition keys on that column too. The
+    // `post_id` the DELETE below carries only narrows the rows to delete; it is not the object of
+    // authorization.
     Authz::try_check(RESOURCE, data.file_uuid, "remove", &self.subject(), &txn).await?;
 
     let result = BoardFiles::delete_many()

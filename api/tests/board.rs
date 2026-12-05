@@ -277,8 +277,8 @@ async fn test_board_wildcard_action_permissions() {
   test_suite.test_wildcard_action_permissions(&mock, target_board.model.id).await;
 }
 
-// `test_board_wildcard_object_permissions` 는 없어졌다. `board#view` 와 `board#edit` 에는
-// `service:board->operate_read` / `operate_update` 갈래가 없다 — 게시판에 대한
-// "모든 행" 권한은 규칙상 소유권(`own`, 그 안에 `service:board->operate_delete` 가 있다)으로만
-// 닿는다. 읽기 부여를 소유권으로 슬쩍 넓혀서 통과시키느니 지운다. 이 공백은 규칙 쪽 결정이라
-// 이 단계에서 임의로 메우지 않는다.
+// `test_board_wildcard_object_permissions` is gone. `board#view` and `board#edit` have no
+// `service:board->operate_read` / `operate_update` branch: an "all rows" permission over boards reaches
+// only through ownership by the rules (`own`, which holds `service:board->operate_delete`). Rather than
+// pass the test by quietly widening a read grant into ownership, it is removed. The gap is a decision
+// of the rules and is not filled in at this stage.

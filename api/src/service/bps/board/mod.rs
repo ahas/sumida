@@ -25,7 +25,7 @@ use crate::authz::subject::SubjectSet;
 use crate::util::filter::ConditionQuery;
 use crate::util::pagination::Pagination;
 
-/// 이 서비스가 판정하는 정의(`schema.sz`의 `namespace board service = board`).
+/// The definition this service decides on (`namespace board service = board` in `schema.sz`).
 const RESOURCE: &str = "board";
 
 pub struct BoardService<S: SumidaState> {
@@ -38,8 +38,8 @@ impl<S: SumidaState> BoardService<S> {
     BoardService { state, session }
   }
 
-  /// 호출자의 인가 주체 집합. 보안 API 키는 키 자신이 곧 정체성이라 소유자의
-  /// user/role/organization 으로 펼쳐지지 않는다.
+  /// The caller's set of authorization subjects. A secure API key is its own identity, so it does not
+  /// expand into its owner's user/role/organization.
   fn subject(&self) -> SubjectSet {
     SubjectSet::of(&self.session)
   }
@@ -53,8 +53,8 @@ impl<S: SumidaState> BoardService<S> {
       .filter(entity::bps::boards::Column::DeletedAt.is_null())
   }
 
-  /// 행 스코프는 `board#view` 술어 하나 — 그룹과의 교집합, 조직 관리자, 차단이 전부 규칙
-  /// 안에 있다.
+  /// The row scope is the one `board#view` predicate: the intersection with the group, organization
+  /// managers and blocks all stand inside the rules.
   fn select(&self, query: Select<Boards>) -> Result<Select<Boards>, SumidaError> {
     Ok(Authz::filter(RESOURCE, "view", &self.subject(), Self::default_query_with(query))?)
   }
@@ -159,8 +159,8 @@ impl<S: SumidaState> BoardService<S> {
 
   pub async fn delete(&self, id: i32) -> Result<(), SumidaError> {
     let txn = self.state.db().begin().await?;
-    // `board` 에는 `remove` 가 없다. `own = owner | org->manage_board |
-    // service:board->operate_delete` 자체가 "지울 수 있다"이므로 삭제는 `own` 으로 인가한다.
+    // `board` has no `remove`. `own = owner | org->manage_board |
+    // service:board->operate_delete` itself means "may delete", so deletion is authorized by `own`.
     Authz::try_check(RESOURCE, id, "own", &self.subject(), &txn).await?;
 
     // Soft delete: hide the board (and, via the post read filter, its posts) without dropping rows.

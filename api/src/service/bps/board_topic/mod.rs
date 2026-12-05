@@ -23,7 +23,7 @@ use crate::authz::subject::SubjectSet;
 use crate::util::filter::ConditionQuery;
 use crate::util::pagination::Pagination;
 
-/// 이 서비스가 판정하는 정의(`schema.sz`의 `namespace board_topic service = board_topic`).
+/// The definition this service decides on (`namespace board_topic service = board_topic` in `schema.sz`).
 const RESOURCE: &str = "board_topic";
 
 pub struct BoardTopicService<S: SumidaState> {
@@ -36,8 +36,8 @@ impl<S: SumidaState> BoardTopicService<S> {
     Self { state, session }
   }
 
-  /// 호출자의 인가 주체 집합. 보안 API 키는 키 자신이 곧 정체성이라 소유자의
-  /// user/role/organization 으로 펼쳐지지 않는다.
+  /// The caller's set of authorization subjects. A secure API key is its own identity, so it does not
+  /// expand into its owner's user/role/organization.
   fn subject(&self) -> SubjectSet {
     SubjectSet::of(&self.session)
   }
@@ -46,7 +46,7 @@ impl<S: SumidaState> BoardTopicService<S> {
     query.select_only().expr(Expr::col((BoardTopics, Asterisk)))
   }
 
-  /// 행 스코프는 `board_topic#view` 술어 하나 — 토픽은 판정을 자기 게시판에 그대로 위임한다
+  /// The row scope is the one `board_topic#view` predicate: a topic delegates the decision to its board
   /// (`board->view`).
   fn select(&self, query: Select<BoardTopics>) -> Result<Select<BoardTopics>, SumidaError> {
     Ok(Authz::filter(RESOURCE, "view", &self.subject(), Self::default_query_with(query))?)

@@ -262,7 +262,8 @@ pub struct BoardPostListItem {
 
   #[sea_orm(skip)]
   #[serde(skip_serializing_if = "Option::is_none")]
-  // 이 가지는 자기 자신으로 돌아온다. 참조로 끊어 두지 않으면 스키마를 모으는 쪽이 영원히 내려간다.
+  // This branch comes back to itself. Without a reference to cut it, the schema collector would
+  // descend forever.
   #[cfg_attr(feature = "openapi", schema(no_recursion))]
   pub replies: Option<Vec<BoardPostListItem>>,
 
@@ -295,13 +296,15 @@ pub struct GetBoardPost {
 
   #[sea_orm(skip)]
   #[serde(skip_serializing_if = "Option::is_none")]
-  // 이 가지는 자기 자신으로 돌아온다. 참조로 끊어 두지 않으면 스키마를 모으는 쪽이 영원히 내려간다.
+  // This branch comes back to itself. Without a reference to cut it, the schema collector would
+  // descend forever.
   #[cfg_attr(feature = "openapi", schema(no_recursion))]
   pub comments: Option<Vec<GetBoardPost>>,
 
   #[sea_orm(skip)]
   #[serde(skip_serializing_if = "Option::is_none")]
-  // 이 가지는 자기 자신으로 돌아온다. 참조로 끊어 두지 않으면 스키마를 모으는 쪽이 영원히 내려간다.
+  // This branch comes back to itself. Without a reference to cut it, the schema collector would
+  // descend forever.
   #[cfg_attr(feature = "openapi", schema(no_recursion))]
   pub replies: Option<Vec<GetBoardPost>>,
 }

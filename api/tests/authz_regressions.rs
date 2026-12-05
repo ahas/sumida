@@ -376,7 +376,7 @@ async fn the_point_check_and_the_list_filter_agree_for_every_converted_definitio
   let subject = subject_of(&caller.user.model);
   let stranger = TestUser::create(&db).await.expect("somebody with no relationship to the caller");
 
-  // R2: 자기 조직과 그 아래 전부에 닿는 관리자 튜플 하나.
+  // R2: one manager tuple that reaches the own organization and everything below it.
   tuple(
     &db,
     "organization",
@@ -445,7 +445,7 @@ async fn the_point_check_and_the_list_filter_agree_for_every_converted_definitio
   )
   .await;
 
-  // 전역 설정 셋은 행에 붙일 관계가 없다 — 서비스 층이 유일한 도달 경로다.
+  // The three global settings have no relation to attach to a row: the service layer is the only path in.
   tuple(&db, "service", "mail_form", "op_read", "user", &caller.user.model.id.to_string(), "").await;
   let reachable_form = seed_mail_form(&db).await;
 
@@ -461,7 +461,7 @@ async fn the_point_check_and_the_list_filter_agree_for_every_converted_definitio
   let reachable_log = seed_access_log(&db, inside.user.model.id).await;
   let unreachable_log = seed_access_log(&db, stranger.model.id).await;
 
-  // (definition, permission) 마다 "닿아야 하는 행"과 "닿으면 안 되는 행".
+  // For each (definition, permission): "rows it must reach" and "rows it must not reach".
   agree::<Users, _>(
     &db,
     "sumida_user",
@@ -614,7 +614,7 @@ async fn replacing_a_roles_service_grants_leaves_its_object_grants_alone() {
   let operator = TestUser::create_admin(&db).await.expect("somebody who may grant");
   let ordinary = TestUser::create(&db).await.expect("somebody who may not");
 
-  // 이 역할이 이미 갖고 있는 것들: 라우트 게이트 하나와 개별 객체 부여 하나.
+  // What this role already has: one route gate and one per-object grant.
   tuple(&db, "service", "user", "read", "role", &role.model.id.to_string(), "member").await;
   tuple(&db, "board", "7", "editor", "role", &role.model.id.to_string(), "member").await;
 
@@ -623,7 +623,7 @@ async fn replacing_a_roles_service_grants_leaves_its_object_grants_alone() {
     action:    vec!["read".to_owned(), "delete".to_owned()],
   }];
 
-  // (1) 권한 없는 호출자는 거절당하고, **아무것도 지우지 못한다**.
+  // (1) A caller without the permission is refused and **removes nothing**.
   let refused = Authz::replace_service_grants(&holder, &grants, &subject_of(&ordinary.model), &db).await;
   assert!(refused.is_err(), "a caller with no `service:ban#grant` replaced a role's grants");
   assert_eq!(
@@ -632,7 +632,7 @@ async fn replacing_a_roles_service_grants_leaves_its_object_grants_alone() {
     "a refused replacement deleted the grants it was refused permission to replace"
   );
 
-  // (2) 권한 있는 호출자가 바꾸면 서비스 층만 바뀐다.
+  // (2) When a permitted caller changes it, only the service layer changes.
   Authz::replace_service_grants(&holder, &grants, &subject_of(&operator.model), &db)
     .await
     .expect("an administrator may grant");
@@ -647,7 +647,7 @@ async fn replacing_a_roles_service_grants_leaves_its_object_grants_alone() {
      was not resubmitted was left behind"
   );
 
-  // (3) 화면이 읽어 오는 모양은 그대로다 — 넣은 것과 같은 것이 나온다.
+  // (3) The shape the screen reads stays the same: what went in comes out.
   let read_back = Authz::service_grants(
     &api::authz::subject::SubjectSet::from_parts(vec![holder.key()], Vec::new()),
     &db,
@@ -660,7 +660,7 @@ async fn replacing_a_roles_service_grants_leaves_its_object_grants_alone() {
   actions.sort();
   assert_eq!(actions, vec!["delete".to_owned(), "read".to_owned()]);
 
-  // (4) `revoke_all_of` 는 서비스 층과 객체 층을 함께 가져간다 — 역할이 사라질 때 쓰인다.
+  // (4) `revoke_all_of` takes the service layer and the object layer together; it is used when a role goes.
   Authz::revoke_all_of(&holder, &db).await.expect("runs");
   assert!(
     held_by(&db, &holder.key()).await.is_empty(),
@@ -718,7 +718,7 @@ async fn expanding_subjects_to_user_ids_includes_api_keys() {
     "the expansion reached somebody no subject named: {ids:?}"
   );
 
-  // 이름 없는 주체는 아무도 내놓지 않는다 — 짐작하지 않는다.
+  // A subject with no name yields nobody; nothing is guessed.
   assert!(
     Authz::expand_to_user_ids(&[SubjectKey::parse("board:7").unwrap()], &db)
       .await

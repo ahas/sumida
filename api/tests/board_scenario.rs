@@ -25,7 +25,7 @@ use uuid::Uuid;
 
 // ---- helpers ---------------------------------------------------------------
 
-/// 부여 하나. 객체가 `service` 면 라우트 게이트, 그 밖이면 그 행 하나에 대한 부여다.
+/// One grant. If the object is `service` it is a route gate, otherwise a grant on that one row.
 async fn allow(db: &DatabaseConnection, user: &TestUser, ns: &str, object: &str, actions: &[&str]) {
   let actions: Vec<String> = actions.iter().map(|s| (*s).to_string()).collect();
   if object == "service" {
@@ -1041,11 +1041,12 @@ async fn scenario_board_soft_delete_hides_board_and_posts() {
   assert!(row.deleted_at.is_some(), "board deleted_at is stamped");
 }
 
-/// 차단 하나.
+/// One block.
 ///
-/// 차단은 정의가 선언한 `blocked` 관계이며, 규칙에서 합집합 **바깥**으로 빠지므로 작성자
-/// 소유권으로 우회할 수 없다. 액션별 차단은 표현되지 않으므로 인자도 받지 않는다 — `blocked`
-/// 는 그것을 이름으로 부르는 모든 권한에서 빠진다.
+/// A block is the `blocked` relation the definition declares, and since the rules subtract it
+/// **outside** the union, the author's ownership cannot get around it. A per-action block cannot be
+/// expressed, so it takes no argument either: `blocked` is subtracted from every permission that
+/// names it.
 async fn deny(db: &DatabaseConnection, user: &TestUser, ns: &str, object: &str) {
   block_object(db, user, ns, object).await.expect("write the block");
 }

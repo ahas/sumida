@@ -300,10 +300,10 @@ async fn test_user_list_permissions_comprehensive() {
   test_suite.test_list_permission(&mock).await;
 }
 
-// 여기서 다루는 정의에는 개별 차단이 없다. 차단은 규칙의 성질이고, 그것을 표현하는 `blocked`
-// 관계는 게시판 계열 세 정의(`board_group`/`board`/`board_post`)만 선언한다. 차단할 방법이
-// 없는 정의에 차단 테스트를 두면 있는 척하는 테스트가 된다.
-// 차단 우선순위 자체는 `api/tests/board.rs::test_board_block_precedence_comprehensive` 가 든다.
+// The definitions covered here have no per-object block. Blocking is a property of the rules, and the
+// `blocked` relation expressing it is declared only by the three board definitions
+// (`board_group`/`board`/`board_post`). A block test on a definition that cannot block would only pretend.
+// Block precedence itself is held by `api/tests/board.rs::test_board_block_precedence_comprehensive`.
 
 #[tokio::test]
 async fn test_user_admin_bypass_comprehensive() {
@@ -345,8 +345,8 @@ async fn test_user_create_permission_debug() {
 
   let user = TestUser::create(&db).await.expect("Failed to create test user");
 
-  // Grant create permission. `sumida_user` 에는 `create` 권한이 없다 — 만들기 전에는 판정할
-  // 행이 없기 때문이다. 그래서 라우트 게이트가 유일한 층이다.
+  // Grant create permission. `sumida_user` has no `create` permission: before creation there is no
+  // row to decide on, so the route gate is the only layer.
   ap_test_utils::grant_service(&db, &user, "user", vec!["create".to_string()])
     .await
     .expect("Failed to grant create permission");
@@ -398,8 +398,8 @@ async fn test_user_wildcard_action_comprehensive() {
     .await
     .expect("Failed to create target user");
 
-  // 라우트 게이트 전량 + 대상 행 하나에 대한 관리자 관계. 조직을 객체로 잡는 쪽은
-  // `organization:<id>#user_manager` 튜플이다.
+  // Every route gate plus a manager relation on the one target row. Taking the organization as the
+  // object is the `organization:<id>#user_manager` tuple.
   ap_test_utils::grant_wildcard_action_permission(&db, &user, "user", Some(target_user.model.id))
     .await
     .expect("Failed to grant wildcard action permission on user");
@@ -619,8 +619,8 @@ async fn test_admin_user_bypasses_restrictions() {
   );
   tracing::info!("🎯 Target user ID: {}", target_user.model.id);
 
-  // 관리자 우회는 `platform:root#superuser` 의 `flagged` 갈래, 즉 `users.is_admin` 자체다.
-  // 심어 둘 행이 없으므로 아무것도 시드하지 않는다.
+  // The administrator bypass is the `flagged` branch of `platform:root#superuser`, that is
+  // `users.is_admin` itself. There is no row to plant, so nothing is seeded.
 
   // Login as admin
   let login_resp = admin_user.login(&mock.client).await;

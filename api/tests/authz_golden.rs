@@ -46,7 +46,7 @@ async fn pin_api_key_cannot_be_issued_for_another_user() {
     .probe_write(Method::POST, "/api-keys", Some(&json!({ "userId": victim.model.id })))
     .await;
 
-  // 이 단언이 본체다. 응답 코드가 무엇이든 남의 명의 키가 만들어지지 않아야 한다.
+  // This assertion is the point. Whatever the status code, no key in another user's name may be created.
   DbState::new(&db)
     .assert_absent("api_keys", &format!("user_id = {}", victim.model.id))
     .await;
@@ -89,8 +89,8 @@ async fn pin_file_stats_are_scoped_not_global() {
 
   let outsider = TestUser::create(&db).await.expect("outsider");
 
-  // 라우트 게이트(`service_ap!`)를 먼저 통과시킨다. 이걸 주지 않으면 403 에서 끝나고
-  // 행 스코프는 실행조차 되지 않아, 스코프를 전부 지워도 이 테스트는 통과한다.
+  // Let the route gate (`service_ap!`) pass first. Without it the request ends at 403 and the row scope
+  // never even runs, so this test would pass with the whole scope removed.
   e2e::ap_test_utils::grant_service(&db, &outsider, "file", vec!["read".into()])
     .await
     .expect("grant the file route capability");
@@ -105,7 +105,7 @@ async fn pin_file_stats_are_scoped_not_global() {
     "the route gate refused, so the scope under test never ran — this case proves nothing"
   );
 
-  // 다른 테넌트의 파일 수가 여기 새어 나오면 안 된다.
+  // Another tenant's file count must not leak in here.
   let total = probe.body().get("totalFiles").and_then(|v| v.as_i64());
 
   assert_eq!(
@@ -160,7 +160,7 @@ async fn today_plain_member_sees_no_users_at_all() {
   let _peer = Member::create(&db, tree.subject).await.expect("peer in the same org");
   let _below = Member::create(&db, tree.child).await.expect("member of a descendant org");
 
-  // 게이트를 통과시켜야 행 스코프가 실제로 평가된다.
+  // The gate must pass for the row scope to be evaluated at all.
   e2e::ap_test_utils::grant_service(&db, &member.user, "user", vec!["read".into()])
     .await
     .expect("grant the user route capability");
@@ -193,11 +193,12 @@ async fn pin_update_and_read_agree_about_the_org_tier() {
   let target = Member::create(&db, tree.child).await.expect("target in a descendant org");
   let outside = Member::create(&db, tree.aunt).await.expect("a user in another branch");
 
-  // 읽기와 쓰기 양쪽 게이트를 준다. 그래야 두 경로의 *행 스코프* 가 실제로 평가된다.
+  // Give both the read and the write gates, so the *row scope* of both paths is really evaluated.
   e2e::ap_test_utils::grant_service(&db, &manager.user, "user", vec!["read".into(), "update".into()])
     .await
     .expect("grant the user route capability");
-  // 조직 계층 권한 — 대상 조직과 그 하위 전체의 사용자에 닿는 층이다.
+  // Organization hierarchy permission: the layer reaching the users of the target organization and
+  // everything below it.
   e2e::ap_test_utils::grant_org_scope(&db, &manager.user, tree.subject, "user_manager")
     .await
     .expect("grant org-tier update over the subject org");
@@ -205,13 +206,13 @@ async fn pin_update_and_read_agree_about_the_org_tier() {
   let session = Session::login(mock.server.addr, &manager.user, "manager of subject org").await;
   session.assert_authenticated().await;
 
-  // 단건 읽기 — 행 스코프가 조직 계층을 타고 대상 행까지 닿아야 한다.
+  // Single read: the row scope must follow the organization hierarchy down to the target row.
   session
     .probe_one(&format!("/users/{}", target.user.model.id), &target.user.model.id)
     .await
     .assert(Access::Visible);
 
-  // 쓰기 — 읽기와 같은 규칙에서 나온다는 것이 요점이다. 둘이 갈리면 한쪽만 통과한다.
+  // Write: the point is that it comes from the same rule as read. If the two split, only one passes.
   session
     .probe_write(
       Method::PATCH,
@@ -221,7 +222,7 @@ async fn pin_update_and_read_agree_about_the_org_tier() {
     .await
     .assert(Access::Visible);
 
-  // 목록도 같은 술어다. 다른 가지의 사용자는 여기 새어 나오면 안 된다.
+  // The list is the same predicate. Users of another branch must not leak in here.
   let listed = session.probe_list("/users?limit=200").await;
   assert!(
     listed.ids().contains(&target.user.model.id.to_string()),
@@ -235,8 +236,8 @@ async fn pin_update_and_read_agree_about_the_org_tier() {
     listed.ids()
   );
 
-  // 반대 방향. 같은 라우트 게이트만 가진 호출자는 어느 쪽으로도 닿지 못한다 — 이게 없으면
-  // 행 스코프를 통째로 지워도 위 단언들은 그대로 통과한다.
+  // The opposite direction. A caller holding only the same route gate reaches neither way; without this
+  // the assertions above would still pass with the row scope removed entirely.
   let bystander = Member::create(&db, tree.subject).await.expect("a peer with no organization tier");
   e2e::ap_test_utils::grant_service(&db, &bystander.user, "user", vec!["read".into(), "update".into()])
     .await
@@ -284,8 +285,8 @@ async fn pin_child_row_by_id_does_not_bypass_its_parent() {
     .expect("grant the file route capability");
   let session = Session::login(mock.server.addr, &outsider, "unrelated caller with the capability").await;
 
-  // 게이트를 통과한 뒤에도 행 스코프가 막아야 한다. 존재 여부가 응답으로 새면
-  // 그 자체가 열거 창구가 된다.
+  // Even past the gate the row scope must refuse. If existence leaked through the response, that
+  // alone would be an enumeration channel.
   let probe = session.probe_one("/files/00000000-0000-0000-0000-000000000001", &"x").await;
 
   assert_ne!(
@@ -327,7 +328,8 @@ async fn pin_a_block_is_not_circumvented_by_authorship() {
 
   let author = TestUser::create(&db).await.expect("author");
 
-  // 게시판 그룹 → 게시판. 두 단계가 있어야 group/board/owner 세 갈래가 모두 평가된다.
+  // Board group, then board. Both levels are needed for all three branches, group/board/owner, to be
+  // evaluated.
   let group_id = BoardGroups::insert(entity::bps::board_groups::ActiveModel {
     name: Set(format!("g-{}", generate_url_safe_string(6).unwrap())),
     ..Default::default()
@@ -350,7 +352,7 @@ async fn pin_a_block_is_not_circumvented_by_authorship() {
   .unwrap()
   .last_insert_id;
 
-  // 작성자에게 글을 쓸 권한을 전부 준다.
+  // Give the author every permission to write posts.
   let actions = vec!["create".to_string(), "read".to_string(), "update".to_string()];
   for namespace in ["board_post", "board"] {
     e2e::ap_test_utils::grant_service(&db, &author, namespace, actions.clone())
@@ -380,15 +382,15 @@ async fn pin_a_block_is_not_circumvented_by_authorship() {
     .await;
   let post_id = created.body()["id"].as_i64().expect("the fixture must create a real post") as i32;
 
-  // 차단 전: 작성자는 자기 글을 고칠 수 있다. 이 확인이 없으면 아래 단언이
-  // "원래 못 고쳤다" 로도 통과해 버린다.
+  // Before the block: the author can edit their own post. Without this check the assertion below
+  // would also pass as "could never edit".
   session
     .probe_write(Method::PATCH, &format!("/board-posts/{post_id}"), Some(&json!({ "title": "edited" })))
     .await
     .assert(Access::Visible);
 
-  // 게시판 수준에서 차단한다. 소유권은 그대로다. `board:<id>#blocked` 튜플은 규칙에서 합집합
-  // 바깥으로 빠지므로 작성자 본인도 걸린다.
+  // Block at the board level. Ownership stays as it is. A `board:<id>#blocked` tuple is subtracted
+  // outside the union in the rules, so it catches the author too.
   e2e::ap_test_utils::block_object(&db, &author, "board", &board_id.to_string())
     .await
     .expect("block at board level");
@@ -403,7 +405,7 @@ async fn pin_a_block_is_not_circumvented_by_authorship() {
     "a board-level block was circumvented by post ownership — the absolute-deny property is gone"
   );
 
-  // 응답만이 아니라 행이 실제로 안 바뀌었는지까지 본다.
+  // Check not only the response but that the row really did not change.
   DbState::new(&db)
     .assert_absent("board_posts", &format!("id = {post_id} AND title = 'blocked'"))
     .await;

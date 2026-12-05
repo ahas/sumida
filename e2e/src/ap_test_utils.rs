@@ -82,9 +82,9 @@ pub async fn grant_object_wide(
   let definition = definition_of(namespace);
 
   for action in expand_actions(&actions) {
-    // 그 정의에 대응하는 권한 자체가 없으면(예: `sumida_user` 에는 `create` 가 없다) 행 층에
-    // 검사가 없다는 뜻이다. 부여할 것이 없으므로 건너뛴다 — 규칙이 읽지 않는 관계에 튜플을
-    // 쓰는 것과는 다른 경우다.
+    // If the definition has no matching permission at all (for example `sumida_user` has no `create`),
+    // the row layer has no check. There is nothing to grant, so it is skipped; this differs from
+    // writing a tuple on a relation the rules do not read.
     let Some(permission) = permission_of(definition, &action) else { continue };
     let relation = if actions.iter().any(|a| a == "*") {
       "operator".to_owned()
@@ -586,8 +586,8 @@ impl PermissionTestSuite {
 
     user.login(&mock.client).await;
 
-    // 차단 전에 실제로 통과하는지부터 본다. 이 확인이 없으면 아래 단언이
-    // "원래 못 했다" 로도 통과해 버린다.
+    // First see that it really passes before the block. Without this check the assertion below
+    // would also pass as "could never do it".
     let resp = mock
       .client
       .patch(&format!("{}/{}", self.config.base_url, resource_id))

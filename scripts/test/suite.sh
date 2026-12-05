@@ -1,21 +1,21 @@
 #!/usr/bin/env bash
 #
-# 통합 테스트를 한 번에 하나씩 돌린다.
+# Runs the integration tests one at a time.
 #
-# 이 스위트의 하네스는 각 테스트 바이너리가 시작할 때 데이터베이스를 통째로 지우고 다시 세운다
-# (`Migrator::fresh`). 그런데 `cargo test` 는 테스트 바이너리 여러 개를 동시에 띄우므로, 한 쪽이
-# 한창 돌고 있는 사이 다른 쪽이 그 테이블을 지운다. 증상은 매번 다른 테스트가 401·403·500 으로
-# 떨어지는 것이고, 같은 바이너리를 혼자 돌리면 멀쩡히 통과한다. 어느 것이 진짜 실패인지 분간이
-# 안 되는 상태가 된다.
+# This suite's harness wipes and rebuilds the whole database as each test binary starts
+# (`Migrator::fresh`). But `cargo test` launches several test binaries at once, so one wipes the
+# tables while another is still running. The symptom is a different test failing with 401, 403 or 500
+# each time, while the same binary run alone passes cleanly, so a real failure cannot be told from a
+# false one.
 #
-# 그래서 대상을 하나씩 넘긴다. 유닛 테스트는 데이터베이스를 쓰지 않으므로 그대로 한 번에 돈다.
+# So the targets are passed one at a time. Unit tests use no database, so they still run together.
 #
-# 사용: bash scripts/test/suite.sh [cargo test 에 넘길 추가 인자...]
+# Usage: bash scripts/test/suite.sh [extra arguments for cargo test...]
 #
-#   SUMIDA_TEST_FEATURES=...   활성화할 feature (기본: e2e/system-settings)
+#   SUMIDA_TEST_FEATURES=...   features to enable (default: e2e/system-settings)
 #
-# 전제: Postgres 와 Redis 가 떠 있고, `.env.e2e` 가 가리키는 데이터베이스 이름이 `_test` 로 끝난다
-#       — 하네스가 그것을 확인하고, 아니면 멈춘다. 이 스위트는 매 실행마다 모든 표를 지운다.
+# Requires: Postgres and Redis running, and the database `.env.e2e` names ending in `_test`;
+#       the harness checks this and stops otherwise. This suite wipes every table on each run.
 
 set -uo pipefail
 
@@ -38,10 +38,10 @@ run() {
 
 EXTRA=("$@")
 
-# 데이터베이스를 건드리지 않는 것들. 함께 돌아도 서로를 밀어내지 않는다.
+# The ones that do not touch the database. Run together, they do not push each other out.
 run "unit" --workspace --exclude basic --lib
 
-# 통합 테스트 대상. 하나씩.
+# Integration test targets, one at a time.
 for target in $(find api/tests -maxdepth 1 -name '*.rs' -printf '%f\n' | sed 's/\.rs$//' | sort); do
   run "api::$target" -p api --test "$target"
 done
@@ -49,9 +49,9 @@ done
 printf '\n'
 
 if [ ${#failed[@]} -eq 0 ]; then
-  printf '\033[32m전부 통과\033[0m\n'
+  printf '\033[32mall passed\033[0m\n'
   exit 0
 fi
 
-printf '\033[31m실패: %s\033[0m\n' "${failed[*]}"
+printf '\033[31mfailed: %s\033[0m\n' "${failed[*]}"
 exit 1
