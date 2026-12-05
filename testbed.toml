@@ -1,4 +1,5 @@
 testbed = 0
+name = "sumida"
 
 [test]
 # Every crate of the workspace. The suite runs one crate's test binaries one after another, so the integration
