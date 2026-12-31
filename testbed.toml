@@ -6,6 +6,8 @@ name = "sumida"
 # binaries, each of which wipes and migrates the test database as it starts, never run side by side
 # (`scripts/test/suite.sh` does the same by hand).
 languages = ["cargo"]
+# The session store the e2e tests reach on this loopback.
+packages = ["valkey-server"]
 
 # The integration tests' database: the suite hands its own PostgreSQL server in `BMO_TEST_POSTGRES`, and the
 # e2e harness makes and migrates its database there (`e2e/src/testbed.rs`), so no migrations are named.
