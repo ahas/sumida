@@ -1,0 +1,147 @@
+# Runs the jobs of plan.json, one a runner. The commit holding this file holds the plan, and its parent is
+# the commit under test.
+name: bench
+
+on:
+  push:
+    branches: [bmo-bench]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_TEST_DEBUG: "0"
+
+jobs:
+  plan:
+    # A failed job leaves the run successful, so GitHub mails nobody; the results say what passed.
+    continue-on-error: true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      jobs: ${{ steps.read.outputs.jobs }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - id: read
+        run: |
+          jobs="$(jq -c '[range(.jobs | length)]' plan.json)"
+          echo "jobs=$jobs" >> "$GITHUB_OUTPUT"
+
+  bench:
+    needs: plan
+    if: needs.plan.outputs.jobs != ''
+    continue-on-error: true
+    name: bench ${{ matrix.job }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        job: ${{ fromJSON(needs.plan.outputs.jobs) }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: session
+        run: |
+          sudo loginctl enable-linger "$USER"
+          runtime="/run/user/$(id -u)"
+          timeout 30 sh -c "until [ -S '$runtime/bus' ]; do sleep 1; done"
+          echo "XDG_RUNTIME_DIR=$runtime" >> "$GITHUB_ENV"
+          echo "DBUS_SESSION_BUS_ADDRESS=unix:path=$runtime/bus" >> "$GITHUB_ENV"
+      - name: packages
+        run: |
+          # The distribution's command index, which `apt-get update` then fetches beside its package lists.
+          sudo tee /etc/apt/apt.conf.d/50command-not-found > /dev/null <<'EOF'
+          Acquire::IndexTargets {
+              deb::CNF  {
+                  MetaKey "$(COMPONENT)/cnf/Commands-$(NATIVE_ARCHITECTURE)";
+                  ShortDescription "Commands-$(NATIVE_ARCHITECTURE)";
+                  Description "$(RELEASE)/$(COMPONENT) $(NATIVE_ARCHITECTURE) c-n-f Metadata";
+              };
+          };
+          EOF
+          sudo apt-get update -qq
+          sudo apt-get install -qq -y mold libpq-dev sccache
+      - name: rust
+        run: |
+          version="$(jq -r .tools.rust plan.json)"
+          rustup toolchain install "$version" --profile minimal --component clippy,rustfmt
+          rustup default "$version"
+      - id: plan
+        run: |
+          echo "bun=$(jq -r .tools.bun plan.json)" >> "$GITHUB_OUTPUT"
+          echo "cache=$(jq -r .cache plan.json)" >> "$GITHUB_OUTPUT"
+          echo "programs=$(jq -c '.programs // []' plan.json)" >> "$GITHUB_OUTPUT"
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: ${{ steps.plan.outputs.bun }}
+      - name: testbed
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          curl -fsSL --retry 3 "$(jq -r .testbed.release plan.json)" -o "$HOME/.local/bin/bmo-testbed"
+          chmod +x "$HOME/.local/bin/bmo-testbed"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      # What the runner has or can install, listed before the repository's own tools join it.
+      - name: holds
+        if: matrix.job == 0
+        continue-on-error: true
+        run: |
+          [ "$(jq -r '.holds // false' plan.json)" = true ] || exit 0
+          set -o pipefail
+          index="$(mktemp)"
+          packages="$(mktemp)"
+          list="$(mktemp)"
+          apt-get indextargets --format '$(FILENAME)' 'Created-By: CNF' | xargs -r /usr/lib/apt/apt-helper cat-file > "$index"
+          apt-cache pkgnames > "$packages"
+          bmo-testbed runner-holds --index "$index" --packages "$packages" > "$list"
+          mkdir -p out
+          mv "$list" out/holds.json
+      - name: tools
+        run: bmo-testbed runner-tools --plan plan.json --declaration testbed.toml
+      - name: programs
+        run: |
+          set -o pipefail
+          index="$(mktemp)"
+          packages="$(mktemp)"
+          apt-get indextargets --format '$(FILENAME)' 'Created-By: CNF' | xargs -r /usr/lib/apt/apt-helper cat-file > "$index"
+          bmo-testbed runner-packages --plan plan.json --index "$index" --declaration testbed.toml > "$packages"
+          if [ -s "$packages" ]; then
+            xargs -a "$packages" sudo apt-get install -qq -y --no-install-recommends --
+          fi
+      - id: cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          # The registry, and the store of registry units beside the checkouts' own build directories.
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            ~/.local/share/bmo/cargo-target/debug
+          key: ${{ steps.plan.outputs.cache }}
+      - name: run
+        run: bmo-testbed runner --plan plan.json --job ${{ matrix.job }} --out out
+      # A cache key is written once, so only a job whose command ran to its end saves: a cancelled or unfit one
+      # would leave a half-built cache every later run takes.
+      - id: result
+        if: ${{ !cancelled() }}
+        run: echo "ran=$(jq -r .ran out/result.json)" >> "$GITHUB_OUTPUT"
+      - if: ${{ !cancelled() && matrix.job == 0 && steps.result.outputs.ran == 'true' && steps.cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            ~/.local/share/bmo/cargo-target/debug
+          key: ${{ steps.plan.outputs.cache }}
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: result-${{ matrix.job }}
+          path: out/
+          retention-days: 1
